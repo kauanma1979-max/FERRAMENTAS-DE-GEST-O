@@ -1,5 +1,5 @@
 {
-  "name": "Management Hub 2025",
-  "description": "A sophisticated management dashboard with editable tool shortcuts, glassmorphism aesthetics, and smooth drag-and-drop reordering.",
+  "name": "Ferramentas de Gestão",
+  "description": "Dashboard moderno para gestão de ferramentas com backup, restauração e upload de imagens customizadas.",
   "requestFramePermissions": []
 }
