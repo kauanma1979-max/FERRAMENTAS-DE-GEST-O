@@ -147,8 +147,8 @@ const App: React.FC = () => {
         onImport={handleImport}
       />
 
-      <main className="container mx-auto px-4 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-10">
+      <main className="container mx-auto px-4 py-12">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
           {tools.map((tool, index) => (
             <div
               key={tool.id}
@@ -168,12 +168,12 @@ const App: React.FC = () => {
 
           <button
             onClick={handleAddTool}
-            className="group glass-effect rounded-[2.5rem] p-12 min-h-[300px] flex flex-col items-center justify-center border-dashed border-2 border-black/10 hover:border-cyan-400 hover:bg-cyan-50/50 transition-all duration-500"
+            className="group glass-effect rounded-3xl p-6 min-h-[220px] flex flex-col items-center justify-center border-dashed border-2 border-black/10 hover:border-cyan-400 hover:bg-cyan-50/50 transition-all duration-500"
           >
-            <div className="w-24 h-24 rounded-full bg-black/5 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:bg-cyan-400 group-hover:text-white transition-all shadow-inner">
-              <i className="fa-solid fa-plus text-4xl text-black/40 group-hover:text-white"></i>
+            <div className="w-16 h-16 rounded-full bg-black/5 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-cyan-400 group-hover:text-white transition-all shadow-inner">
+              <i className="fa-solid fa-plus text-2xl text-black/40 group-hover:text-white"></i>
             </div>
-            <span className="text-black/40 font-bold text-lg group-hover:text-cyan-500 uppercase tracking-widest">Nova Ferramenta</span>
+            <span className="text-black/40 font-bold text-xs group-hover:text-cyan-500 uppercase tracking-widest text-center px-2">Nova Ferramenta</span>
           </button>
         </div>
       </main>
