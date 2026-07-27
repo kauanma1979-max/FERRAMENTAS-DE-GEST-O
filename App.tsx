@@ -156,7 +156,7 @@ const App: React.FC = () => {
               onDragStart={() => handleDragStart(index)}
               onDragOver={(e) => handleDragOver(e, index)}
               onDragEnd={handleDragEnd}
-              className={`${draggedIndex === index ? 'opacity-40 scale-95' : 'opacity-100'} transition-all duration-300`}
+              className={`${draggedIndex === index ? 'opacity-40 scale-95' : 'opacity-100'} transition-all duration-300 h-full`}
             >
               <ToolCard
                 tool={tool}

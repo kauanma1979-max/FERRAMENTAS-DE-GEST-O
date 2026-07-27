@@ -1,5 +1,6 @@
 {
   "name": "Ferramentas de Gestão",
   "description": "Dashboard moderno para gestão de ferramentas com backup, restauração e upload de imagens customizadas.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": []
 }

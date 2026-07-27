@@ -17,7 +17,7 @@ const ToolCard: React.FC<ToolCardProps> = ({ tool, onEdit, onDelete }) => {
   return (
     <div 
       onClick={handleClick}
-      className="group relative fade-in glass-effect rounded-3xl p-6 min-h-[220px] flex flex-col items-center justify-between cursor-pointer hover:shadow-[0_25px_50px_rgba(0,0,0,0.12)] transition-all duration-500 hover:-translate-y-2 overflow-hidden border-2 border-transparent hover:border-cyan-200"
+      className="group relative fade-in glass-effect rounded-3xl p-6 min-h-[220px] h-full flex flex-col items-center justify-between cursor-pointer hover:shadow-[0_25px_50px_rgba(0,0,0,0.12)] transition-all duration-500 hover:-translate-y-2 overflow-hidden border-2 border-transparent hover:border-cyan-200"
     >
       {/* Dynamic Background Glow */}
       <div 
@@ -58,7 +58,7 @@ const ToolCard: React.FC<ToolCardProps> = ({ tool, onEdit, onDelete }) => {
           )}
         </div>
         
-        <h3 className="text-xl font-black text-black mb-2 group-hover:text-cyan-500 transition-colors uppercase italic tracking-tighter text-center line-clamp-1 w-full px-2">
+        <h3 className="text-base sm:text-lg font-black text-black mb-2 group-hover:text-cyan-500 transition-colors uppercase italic tracking-tight text-center break-words w-full px-1 leading-snug">
           {tool.name}
         </h3>
         <div className="bg-black/5 px-3 py-1 rounded-full max-w-full">
