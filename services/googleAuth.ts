@@ -5,6 +5,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
+  Auth,
   User,
 } from 'firebase/auth';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -13,8 +14,29 @@ import { GoogleUserInfo } from '../types';
 // Escopo mínimo obrigatório: drive.file (NÃO solicitar drive ou drive.readonly)
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
 
-const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+let singletonApp: FirebaseApp | null = null;
+let singletonAuth: Auth | null = null;
+
+export const getFirebaseAppInstance = (): FirebaseApp => {
+  if (singletonApp) return singletonApp;
+
+  if (!firebaseConfig.projectId || !firebaseConfig.authDomain || !firebaseConfig.apiKey) {
+    throw new Error('Configuração Firebase incompleta em firebase-applet-config.json.');
+  }
+
+  singletonApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  return singletonApp;
+};
+
+export const getFirebaseAuthInstance = (): Auth => {
+  if (singletonAuth) return singletonAuth;
+  const app = getFirebaseAppInstance();
+  singletonAuth = getAuth(app);
+  return singletonAuth;
+};
+
+// Inicialização única garantida no carregamento do módulo
+getFirebaseAuthInstance();
 
 const createGoogleProvider = (): GoogleAuthProvider => {
   const provider = new GoogleAuthProvider();
@@ -34,10 +56,86 @@ let isSigningIn = false;
 export interface DriveClientConfigSummary {
   projectId: string;
   appId: string;
+  authDomain: string;
   oAuthClientId: string;
   scope: string;
   hasOptionalPickerApiKey: boolean;
 }
+
+export class FirebaseAuthFlowError extends Error {
+  code: string;
+  currentHostname: string;
+  projectId: string;
+  authDomain: string;
+
+  constructor(
+    message: string,
+    code: string,
+    currentHostname: string,
+    projectId: string,
+    authDomain: string
+  ) {
+    super(message);
+    this.name = 'FirebaseAuthFlowError';
+    this.code = code;
+    this.currentHostname = currentHostname;
+    this.projectId = projectId;
+    this.authDomain = authDomain;
+  }
+}
+
+export const getCurrentBrowserHostname = (): string => {
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    return window.location.hostname;
+  }
+  return '';
+};
+
+export const mapFirebaseAuthError = (
+  err: unknown,
+  hostnameOverride?: string
+): Error => {
+  const firebaseCode =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const hostname = hostnameOverride ?? getCurrentBrowserHostname();
+  const projectId = String(firebaseConfig.projectId || '');
+  const authDomain = String(firebaseConfig.authDomain || '');
+
+  if (firebaseCode === 'auth/unauthorized-domain') {
+    return new FirebaseAuthFlowError(
+      `Domínio "${hostname || 'atual'}" não autorizado no projeto Firebase "${projectId}" (${authDomain}). Adicione "${hostname}" em Authentication → Settings → Authorized domains no projeto "${projectId}".`,
+      'auth/unauthorized-domain',
+      hostname,
+      projectId,
+      authDomain
+    );
+  }
+
+  if (firebaseCode === 'auth/popup-blocked') {
+    return new FirebaseAuthFlowError(
+      'O navegador bloqueou o popup de login do Google. Permita popups para este site e tente novamente.',
+      'auth/popup-blocked',
+      hostname,
+      projectId,
+      authDomain
+    );
+  }
+
+  if (firebaseCode === 'auth/popup-closed-by-user') {
+    return new FirebaseAuthFlowError(
+      'Janela de login do Google fechada antes da conclusão.',
+      'auth/popup-closed-by-user',
+      hostname,
+      projectId,
+      authDomain
+    );
+  }
+
+  if (err instanceof Error) return err;
+  return new Error('Falha ao autenticar com o Google via Firebase Auth.');
+};
 
 export const getProjectNumber = (): string => {
   return String(firebaseConfig.messagingSenderId || '');
@@ -52,6 +150,7 @@ export const getOptionalPickerApiKey = (): string => {
 export const getDriveClientConfigSummary = (): DriveClientConfigSummary => ({
   projectId: String(firebaseConfig.projectId || ''),
   appId: getProjectNumber(),
+  authDomain: String(firebaseConfig.authDomain || ''),
   oAuthClientId: String(firebaseConfig.oAuthClientId || ''),
   scope: DRIVE_SCOPES[0],
   hasOptionalPickerApiKey: Boolean(getOptionalPickerApiKey()),
@@ -92,6 +191,7 @@ export const initGoogleAuth = (
   onAuthenticated: (user: GoogleUserInfo, hasToken: boolean) => void,
   onUnauthenticated: () => void
 ): (() => void) => {
+  const auth = getFirebaseAuthInstance();
   return onAuthStateChanged(auth, (user) => {
     if (user) {
       if (cachedAccessToken) {
@@ -111,8 +211,13 @@ export const connectGoogleDrive = async (): Promise<{
   accessToken: string;
   hasDriveFileScope: boolean;
 }> => {
+  if (isSigningIn) {
+    throw new Error('Já existe uma solicitação de login Google em andamento.');
+  }
+
   try {
     isSigningIn = true;
+    const auth = getFirebaseAuthInstance();
     const provider = createGoogleProvider();
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -137,6 +242,8 @@ export const connectGoogleDrive = async (): Promise<{
       accessToken: cachedAccessToken,
       hasDriveFileScope: true,
     };
+  } catch (err) {
+    throw mapFirebaseAuthError(err);
   } finally {
     isSigningIn = false;
   }
@@ -151,6 +258,7 @@ export const clearExpiredMemoryToken = (): void => {
 };
 
 export const disconnectGoogleDrive = async (): Promise<void> => {
+  const auth = getFirebaseAuthInstance();
   cachedAccessToken = null;
   await signOut(auth);
 };

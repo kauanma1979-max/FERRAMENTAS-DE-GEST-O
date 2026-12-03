@@ -12,6 +12,7 @@ import {
   clearExpiredMemoryToken,
   connectGoogleDrive,
   disconnectGoogleDrive,
+  FirebaseAuthFlowError,
   getDriveClientConfigSummary,
   getMemoryAccessToken,
   getOptionalPickerApiKey,
@@ -90,6 +91,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
     'Aguardando conexão Google para consultar o backup remoto.'
   );
   const [lastErrorBanner, setLastErrorBanner] = useState<string | null>(null);
+  const [unauthorizedDomainInfo, setUnauthorizedDomainInfo] = useState<{
+    hostname: string;
+    projectId: string;
+    authDomain: string;
+  } | null>(null);
   const [nextAutosaveAt, setNextAutosaveAt] = useState<number | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [activeConflict, setActiveConflict] = useState<DriveConflictInfo | null>(null);
@@ -530,6 +536,7 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
   const handleConnect = async () => {
     setIsConnecting(true);
     setLastErrorBanner(null);
+    setUnauthorizedDomainInfo(null);
     setMissingDriveScope(false);
     try {
       const { user: connectedUser, accessToken, hasDriveFileScope } =
@@ -578,8 +585,16 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
         onNotify('Google conectado! Vincule o arquivo oficial no Drive.', 'info');
       }
     } catch (err) {
+      if (err instanceof FirebaseAuthFlowError && err.code === 'auth/unauthorized-domain') {
+        setUnauthorizedDomainInfo({
+          hostname: err.currentHostname,
+          projectId: err.projectId,
+          authDomain: err.authDomain,
+        });
+      }
       const msg =
         err instanceof Error ? err.message : 'Falha ao conectar com o Google Drive.';
+      setLastResult(msg);
       setLastErrorBanner(msg);
       onNotify(msg, 'error');
     } finally {
@@ -1212,7 +1227,22 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
         </div>
       )}
 
-      {lastErrorBanner && (
+      {unauthorizedDomainInfo && (
+        <div className="mb-4 rounded-2xl border border-red-300 bg-red-50 p-4 text-xs text-red-950 space-y-1.5">
+          <p className="font-bold uppercase tracking-wider">
+            Domínio não autorizado no Firebase Authentication (auth/unauthorized-domain)
+          </p>
+          <p>
+            O domínio atual <code className="font-mono font-bold">{unauthorizedDomainInfo.hostname}</code> precisa ser adicionado na lista de domínios autorizados do projeto Firebase{' '}
+            <code className="font-mono font-bold">{unauthorizedDomainInfo.projectId}</code> (authDomain: <code className="font-mono">{unauthorizedDomainInfo.authDomain}</code>).
+          </p>
+          <p className="text-red-900">
+            Acesse Firebase Console → projeto <strong>{unauthorizedDomainInfo.projectId}</strong> → Authentication → Settings → Authorized domains → Add domain → informe <strong>{unauthorizedDomainInfo.hostname}</strong>.
+          </p>
+        </div>
+      )}
+
+      {lastErrorBanner && !unauthorizedDomainInfo && (
         <div className="mb-4 rounded-2xl border border-red-300 bg-red-50 p-4 text-xs text-red-900">
           <p className="font-bold uppercase tracking-wider mb-1">Aviso de Sincronização</p>
           <p>{lastErrorBanner}</p>
