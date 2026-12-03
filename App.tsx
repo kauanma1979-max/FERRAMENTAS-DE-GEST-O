@@ -5,6 +5,8 @@ import ToolCard from './components/ToolCard';
 import EditModal from './components/EditModal';
 import ConfirmModal from './components/ConfirmModal';
 import ToastContainer from './components/ToastContainer';
+import DriveBackupSection from './components/DriveBackupSection';
+import { parseBackupJsonContent } from './services/driveSync';
 import { ManagementTool, ToastMessage, ToastType } from './types';
 
 const STORAGE_KEY = 'mgmt_hub_tools_v2';
@@ -23,21 +25,35 @@ const App: React.FC = () => {
   const [toolToDelete, setToolToDelete] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [isToolsLoaded, setIsToolsLoaded] = useState(false);
+  const [hasSavedLocalData, setHasSavedLocalData] = useState(false);
+  const [localMutationVersion, setLocalMutationVersion] = useState(0);
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      setTools(JSON.parse(saved));
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setTools(parsed);
+          setHasSavedLocalData(true);
+        } else {
+          setTools(DEFAULT_TOOLS);
+        }
+      } catch {
+        setTools(DEFAULT_TOOLS);
+      }
     } else {
       setTools(DEFAULT_TOOLS);
     }
+    setIsToolsLoaded(true);
   }, []);
 
   useEffect(() => {
-    if (tools.length > 0) {
+    if (isToolsLoaded && tools.length > 0) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(tools));
     }
-  }, [tools]);
+  }, [tools, isToolsLoaded]);
 
   const addToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = Math.random().toString(36).substr(2, 9);
@@ -78,6 +94,8 @@ const App: React.FC = () => {
       setTools((prev) => [...prev, newTool]);
       addToast('Ferramenta adicionada!', 'success');
     }
+    setHasSavedLocalData(true);
+    setLocalMutationVersion((v) => v + 1);
     setIsEditModalOpen(false);
   };
 
@@ -86,6 +104,8 @@ const App: React.FC = () => {
       setTools((prev) => prev.filter((t) => t.id !== toolToDelete));
       addToast('Ferramenta removida.', 'info');
       setToolToDelete(null);
+      setHasSavedLocalData(true);
+      setLocalMutationVersion((v) => v + 1);
     }
     setIsConfirmModalOpen(false);
   };
@@ -106,22 +126,31 @@ const App: React.FC = () => {
 
   const handleImport = (file: File) => {
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const content = e.target?.result as string;
-        const importedTools = JSON.parse(content);
-        if (Array.isArray(importedTools)) {
-          setTools(importedTools);
-          addToast('Ferramentas restauradas!', 'success');
-        } else {
-          throw new Error('Formato inválido');
-        }
+        const parsed = await parseBackupJsonContent(content);
+        setTools(parsed.tools);
+        setHasSavedLocalData(true);
+        setLocalMutationVersion((v) => v + 1);
+        addToast('Ferramentas restauradas!', 'success');
       } catch (err) {
-        addToast('Erro ao importar arquivo JSON.', 'error');
+        addToast(
+          err instanceof Error ? err.message : 'Erro ao importar arquivo JSON.',
+          'error'
+        );
       }
     };
     reader.readAsText(file);
   };
+
+  const handleRestoreFromDrive = useCallback((restoredTools: ManagementTool[]) => {
+    setTools(restoredTools);
+    setHasSavedLocalData(true);
+    if (restoredTools.length > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(restoredTools));
+    }
+  }, []);
 
   const handleDragStart = (index: number) => {
     setDraggedIndex(index);
@@ -137,7 +166,13 @@ const App: React.FC = () => {
     setDraggedIndex(index);
   };
 
-  const handleDragEnd = () => setDraggedIndex(null);
+  const handleDragEnd = () => {
+    if (draggedIndex !== null) {
+      setHasSavedLocalData(true);
+      setLocalMutationVersion((v) => v + 1);
+    }
+    setDraggedIndex(null);
+  };
 
   return (
     <div className="min-h-screen mesh-gradient-light pb-20">
@@ -176,6 +211,17 @@ const App: React.FC = () => {
             <span className="text-black/50 font-bold text-[10px] sm:text-xs uppercase tracking-wider text-center px-1">Nova Ferramenta</span>
           </button>
         </div>
+
+        <DriveBackupSection
+          tools={tools}
+          isToolsLoaded={isToolsLoaded}
+          hasSavedLocalData={hasSavedLocalData}
+          localMutationVersion={localMutationVersion}
+          onRestoreTools={handleRestoreFromDrive}
+          onExportLocal={handleExport}
+          onImportLocal={handleImport}
+          onNotify={addToast}
+        />
       </main>
 
       <EditModal
