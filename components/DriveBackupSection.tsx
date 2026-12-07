@@ -33,10 +33,12 @@ import {
   createOfficialBackupFileIfAbsent,
   findExistingOfficialFile,
   loadSyncMetadata,
+  loadSyncMetadataAsync,
   performDriveSync,
+  persistRemoteExtraFields,
   prepareManualRestoreFromDrive,
   sanitizeToolsForBackup,
-  saveSyncMetadata,
+  saveSyncMetadataWithStatus,
 } from '../services/driveSync';
 
 interface DriveBackupSectionProps {
@@ -79,6 +81,7 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
   );
 
   const [syncMeta, setSyncMeta] = useState<DriveSyncMetadata>(() => loadSyncMetadata());
+  const [preRestoreSnapshots, setPreRestoreSnapshots] = useState<LocalBackupSnapshot[]>([]);
   const [localDataSha256, setLocalDataSha256] = useState<string | null>(null);
 
   const [isConnecting, setIsConnecting] = useState(false);
@@ -134,13 +137,35 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
     (updater: DriveSyncMetadata | ((prev: DriveSyncMetadata) => DriveSyncMetadata)) => {
       setSyncMeta((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
-        const saved = saveSyncMetadata(next);
+        const { metadata: saved } = saveSyncMetadataWithStatus(next);
         syncMetaRef.current = saved;
         return saved;
       });
     },
     []
   );
+
+  // Carrega snapshots do IndexedDB e recupera metadados de fallback caso localStorage tenha falhado antes
+  useEffect(() => {
+    let cancelled = false;
+    loadSyncMetadataAsync().then(({ metadata, snapshots }) => {
+      if (cancelled) return;
+      setSyncMeta(metadata);
+      syncMetaRef.current = metadata;
+      setPreRestoreSnapshots(snapshots);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (syncMeta.storageFallbackActive) {
+      setLastErrorBanner(
+        'Armazenamento local (localStorage) no limite. Metadados de sincronização e snapshots foram mantidos com segurança em IndexedDB/memória sem afetar suas ferramentas.'
+      );
+    }
+  }, [syncMeta.storageFallbackActive]);
 
   // Recalcula hash canônico local sempre que tools mudar
   useEffect(() => {
@@ -217,6 +242,22 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
     hasSavedLocalData,
   ]);
 
+  useEffect(() => {
+    if (!isToolsLoaded || !localDataSha256) return;
+    if (Boolean(syncMeta.hasPendingChangesHint) !== hasPendingChanges) {
+      persistSyncMeta((prev) => ({
+        ...prev,
+        hasPendingChangesHint: hasPendingChanges,
+      }));
+    }
+  }, [
+    isToolsLoaded,
+    localDataSha256,
+    hasPendingChanges,
+    syncMeta.hasPendingChangesHint,
+    persistSyncMeta,
+  ]);
+
   const isConnectedWithToken = Boolean(user && hasMemoryToken);
 
   const automationStatus: AutomationStatus = useMemo(() => {
@@ -269,30 +310,36 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       }
 
       if (result.action === 'auto_restored' && result.restoredTools) {
-        const snapshotMeta = await appendPreRestoreSnapshot(
-          syncMetaRef.current,
+        const updatedSnapshots = await appendPreRestoreSnapshot(
           toolsRef.current,
           'Backup local automático antes de restauração segura na abertura'
         );
+        setPreRestoreSnapshots(updatedSnapshots);
+        if (result.remoteExtraFields && Object.keys(result.remoteExtraFields).length > 0) {
+          await persistRemoteExtraFields(result.remoteExtraFields);
+        }
         onRestoreTools(result.restoredTools);
         const restoredHash = await computeCanonicalToolsSha256(result.restoredTools);
-        persistSyncMeta({
-          ...snapshotMeta,
+        persistSyncMeta((prev) => ({
+          ...prev,
           officialFileId: fileId,
-          lastSyncedRevision: snapshotMeta.localRevision,
+          lastSyncedRevision: prev.localRevision,
           lastSyncedDataSha256: restoredHash,
           lastSyncedRawFileSha256: result.remoteRawSha256 || null,
           lastSyncedAt: new Date().toISOString(),
           lastRemoteModifiedTime: result.remoteModifiedTime || null,
-          remoteCreatedAt: result.remoteCreatedAt || snapshotMeta.remoteCreatedAt,
-          preservedExtraFields: result.remoteExtraFields || snapshotMeta.preservedExtraFields,
-        });
+          remoteCreatedAt: result.remoteCreatedAt || prev.remoteCreatedAt,
+          hasPendingChangesHint: false,
+        }));
         setLastResult(result.message);
         onNotify(result.message, 'success');
         return;
       }
 
       if (result.action === 'already_in_sync') {
+        if (result.remoteExtraFields && Object.keys(result.remoteExtraFields).length > 0) {
+          await persistRemoteExtraFields(result.remoteExtraFields);
+        }
         persistSyncMeta((prev) => ({
           ...prev,
           officialFileId: fileId,
@@ -302,7 +349,6 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
           lastSyncedAt: prev.lastSyncedAt || new Date().toISOString(),
           lastRemoteModifiedTime: result.remoteModifiedTime || prev.lastRemoteModifiedTime,
           remoteCreatedAt: result.remoteCreatedAt || prev.remoteCreatedAt,
-          preservedExtraFields: result.remoteExtraFields || prev.preservedExtraFields,
         }));
         setLastResult(result.message);
         onNotify('Drive conectado e validado: dados sincronizados.', 'success');
@@ -310,12 +356,14 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       }
 
       if (result.action === 'local_ahead') {
+        if (result.remoteExtraFields && Object.keys(result.remoteExtraFields).length > 0) {
+          await persistRemoteExtraFields(result.remoteExtraFields);
+        }
         persistSyncMeta((prev) => ({
           ...prev,
           officialFileId: fileId,
           lastRemoteModifiedTime: result.remoteModifiedTime || prev.lastRemoteModifiedTime,
           remoteCreatedAt: result.remoteCreatedAt || prev.remoteCreatedAt,
-          preservedExtraFields: result.remoteExtraFields || prev.preservedExtraFields,
         }));
         setLastResult(result.message);
         onNotify('Alterações locais preservadas. Prontas para sincronizar.', 'info');
@@ -773,24 +821,30 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
 
   const handleConfirmPendingRestore = async () => {
     if (!pendingManualRestore) return;
-    const nextMeta = await appendPreRestoreSnapshot(
-      syncMetaRef.current,
+    const updatedSnapshots = await appendPreRestoreSnapshot(
       toolsRef.current,
       'Snapshot automático antes de restauração manual'
     );
+    setPreRestoreSnapshots(updatedSnapshots);
+    if (
+      pendingManualRestore.remoteExtraFields &&
+      Object.keys(pendingManualRestore.remoteExtraFields).length > 0
+    ) {
+      await persistRemoteExtraFields(pendingManualRestore.remoteExtraFields);
+    }
     onRestoreTools(pendingManualRestore.remoteTools);
-    persistSyncMeta({
-      ...nextMeta,
-      lastSyncedRevision: nextMeta.localRevision,
+    persistSyncMeta((prev) => ({
+      ...prev,
+      lastSyncedRevision: prev.localRevision,
       lastSyncedDataSha256: pendingManualRestore.remoteDataSha256,
       lastSyncedRawFileSha256: pendingManualRestore.remoteRawSha256,
       lastSyncedAt: new Date().toISOString(),
       lastRemoteModifiedTime:
-        pendingManualRestore.remoteModifiedTime || nextMeta.lastRemoteModifiedTime,
+        pendingManualRestore.remoteModifiedTime || prev.lastRemoteModifiedTime,
       remoteCreatedAt:
-        pendingManualRestore.remoteCreatedAt || nextMeta.remoteCreatedAt,
-      preservedExtraFields: pendingManualRestore.remoteExtraFields,
-    });
+        pendingManualRestore.remoteCreatedAt || prev.remoteCreatedAt,
+      hasPendingChangesHint: false,
+    }));
     setPendingManualRestore(null);
     setLastResult(
       `Backup restaurado do Drive (${pendingManualRestore.remoteTools.length} ferramentas). Snapshot local salvo.`
@@ -802,6 +856,12 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
     if (!activeConflict) return;
 
     if (choice === 'keep_local') {
+      if (
+        activeConflict.remoteExtraFields &&
+        Object.keys(activeConflict.remoteExtraFields).length > 0
+      ) {
+        await persistRemoteExtraFields(activeConflict.remoteExtraFields);
+      }
       // Atualiza referência remota conhecida para permitir que o próximo sync envie os dados locais
       persistSyncMeta((prev) => ({
         ...prev,
@@ -809,7 +869,6 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
         lastRemoteModifiedTime:
           activeConflict.remoteModifiedTime || prev.lastRemoteModifiedTime,
         remoteCreatedAt: activeConflict.remoteCreatedAt || prev.remoteCreatedAt,
-        preservedExtraFields: activeConflict.remoteExtraFields,
       }));
       setActiveConflict(null);
       setLastResult(
@@ -820,23 +879,29 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
     }
 
     if (choice === 'use_drive') {
-      const nextMeta = await appendPreRestoreSnapshot(
-        syncMetaRef.current,
+      const updatedSnapshots = await appendPreRestoreSnapshot(
         toolsRef.current,
         'Snapshot automático antes de aplicar dados do Drive (conflito)'
       );
+      setPreRestoreSnapshots(updatedSnapshots);
+      if (
+        activeConflict.remoteExtraFields &&
+        Object.keys(activeConflict.remoteExtraFields).length > 0
+      ) {
+        await persistRemoteExtraFields(activeConflict.remoteExtraFields);
+      }
       onRestoreTools(activeConflict.remoteTools);
-      persistSyncMeta({
-        ...nextMeta,
-        lastSyncedRevision: nextMeta.localRevision,
+      persistSyncMeta((prev) => ({
+        ...prev,
+        lastSyncedRevision: prev.localRevision,
         lastSyncedDataSha256: activeConflict.remoteDataSha256,
         lastSyncedRawFileSha256: activeConflict.remoteRawSha256,
         lastSyncedAt: new Date().toISOString(),
         lastRemoteModifiedTime:
-          activeConflict.remoteModifiedTime || nextMeta.lastRemoteModifiedTime,
-        remoteCreatedAt: activeConflict.remoteCreatedAt || nextMeta.remoteCreatedAt,
-        preservedExtraFields: activeConflict.remoteExtraFields,
-      });
+          activeConflict.remoteModifiedTime || prev.lastRemoteModifiedTime,
+        remoteCreatedAt: activeConflict.remoteCreatedAt || prev.remoteCreatedAt,
+        hasPendingChangesHint: false,
+      }));
       setActiveConflict(null);
       setLastResult(
         `Conflito resolvido: dados do Drive aplicados (${activeConflict.remoteTools.length} ferramentas). Snapshot local salvo.`
@@ -846,22 +911,28 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
     }
 
     if (choice === 'merge' && activeConflict.mergeAssessment.isSafe) {
-      const nextMeta = await appendPreRestoreSnapshot(
-        syncMetaRef.current,
+      const updatedSnapshots = await appendPreRestoreSnapshot(
         toolsRef.current,
         'Snapshot automático antes de mesclagem segura'
       );
+      setPreRestoreSnapshots(updatedSnapshots);
+      if (
+        activeConflict.remoteExtraFields &&
+        Object.keys(activeConflict.remoteExtraFields).length > 0
+      ) {
+        await persistRemoteExtraFields(activeConflict.remoteExtraFields);
+      }
       const merged = activeConflict.mergeAssessment.mergedTools;
       onRestoreTools(merged);
-      persistSyncMeta({
-        ...nextMeta,
-        localRevision: nextMeta.localRevision + 1,
+      persistSyncMeta((prev) => ({
+        ...prev,
+        localRevision: prev.localRevision + 1,
         lastSyncedRawFileSha256: activeConflict.remoteRawSha256,
         lastRemoteModifiedTime:
-          activeConflict.remoteModifiedTime || nextMeta.lastRemoteModifiedTime,
-        remoteCreatedAt: activeConflict.remoteCreatedAt || nextMeta.remoteCreatedAt,
-        preservedExtraFields: activeConflict.remoteExtraFields,
-      });
+          activeConflict.remoteModifiedTime || prev.lastRemoteModifiedTime,
+        remoteCreatedAt: activeConflict.remoteCreatedAt || prev.remoteCreatedAt,
+        hasPendingChangesHint: true,
+      }));
       setActiveConflict(null);
       setLastResult(
         `Mesclagem segura aplicada (${merged.length} ferramentas). Clique em "Sincronizar agora" para gravar a versão mesclada no Drive.`
@@ -871,16 +942,17 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
   };
 
   const handleRestoreSnapshot = async (snapshot: LocalBackupSnapshot) => {
-    const nextMeta = await appendPreRestoreSnapshot(
-      syncMetaRef.current,
+    const updatedSnapshots = await appendPreRestoreSnapshot(
       toolsRef.current,
       'Snapshot antes de reverter para snapshot local anterior'
     );
+    setPreRestoreSnapshots(updatedSnapshots);
     onRestoreTools(snapshot.tools);
-    persistSyncMeta({
-      ...nextMeta,
-      localRevision: nextMeta.localRevision + 1,
-    });
+    persistSyncMeta((prev) => ({
+      ...prev,
+      localRevision: prev.localRevision + 1,
+      hasPendingChangesHint: true,
+    }));
     setLastResult(
       `Snapshot local (${formatDateTime(snapshot.savedAt)}) restaurado com ${snapshot.tools.length} ferramentas.`
     );
@@ -1250,13 +1322,13 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       )}
 
       {/* Snapshots locais de segurança (pré-restauração) */}
-      {syncMeta.preRestoreSnapshots.length > 0 && (
+      {preRestoreSnapshots.length > 0 && (
         <details className="mt-2 rounded-2xl border border-black/10 bg-white/70 p-4">
           <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-black/75">
-            Snapshots locais pré-restauração ({syncMeta.preRestoreSnapshots.length})
+            Snapshots locais pré-restauração ({preRestoreSnapshots.length})
           </summary>
           <ul className="mt-3 space-y-2">
-            {syncMeta.preRestoreSnapshots.map((snap) => (
+            {preRestoreSnapshots.map((snap) => (
               <li
                 key={snap.id}
                 className="flex flex-wrap items-center justify-between gap-2 text-xs bg-black/[0.03] px-3 py-2 rounded-xl border border-black/5"

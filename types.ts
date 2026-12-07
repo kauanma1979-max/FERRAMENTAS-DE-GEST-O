@@ -130,8 +130,8 @@ export interface DriveSyncMetadata {
   lastSyncedAt: string | null;
   lastRemoteModifiedTime: string | null;
   remoteCreatedAt: string | null;
-  preservedExtraFields: Record<string, unknown>;
-  preRestoreSnapshots: LocalBackupSnapshot[];
+  hasPendingChangesHint?: boolean;
+  storageFallbackActive?: boolean;
 }
 
 export type AutomationStatus =

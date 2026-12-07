@@ -18,8 +18,20 @@ import {
   handleFetchFailure,
   OFFICIAL_BACKUP_FILENAME,
 } from './driveMigration';
+import {
+  loadCompactSyncMetadata,
+  loadPreRestoreSnapshots,
+  loadPreservedExtraFields,
+  recoverSyncMetadataFromIndexedDb,
+  resetLocalBackupStorageForTesting,
+  saveCompactSyncMetadata,
+  savePreRestoreSnapshots,
+  savePreservedExtraFields,
+  StorageSaveResult,
+  SYNC_META_STORAGE_KEY,
+} from './localBackupStorage';
 
-export const SYNC_META_STORAGE_KEY = 'mgmt_hub_drive_sync_meta_v1';
+export { SYNC_META_STORAGE_KEY };
 export const AUTOSAVE_INTERVAL_MS = 20 * 60 * 1000; // 20 minutos
 
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -46,6 +58,7 @@ export const isSyncLocked = (): boolean => syncLockActive;
 
 export const resetSyncLockForTesting = (): void => {
   syncLockActive = false;
+  resetLocalBackupStorageForTesting();
 };
 
 const generateInstallationId = (): string => {
@@ -254,50 +267,44 @@ export const createDefaultSyncMetadata = (
   lastSyncedAt: null,
   lastRemoteModifiedTime: null,
   remoteCreatedAt: null,
-  preservedExtraFields: {},
-  preRestoreSnapshots: [],
+  hasPendingChangesHint: false,
+  storageFallbackActive: false,
 });
 
 export const loadSyncMetadata = (): DriveSyncMetadata => {
-  try {
-    if (typeof localStorage === 'undefined') {
-      return createDefaultSyncMetadata();
+  const loaded = loadCompactSyncMetadata(generateInstallationId());
+  return loaded.metadata;
+};
+
+export const loadSyncMetadataAsync = async (): Promise<{
+  metadata: DriveSyncMetadata;
+  snapshots: LocalBackupSnapshot[];
+  extraFields: Record<string, unknown>;
+}> => {
+  const loaded = loadCompactSyncMetadata(generateInstallationId());
+  let metadata = loaded.metadata;
+
+  if (!metadata.officialFileId) {
+    const recovered = await recoverSyncMetadataFromIndexedDb();
+    if (recovered && recovered.officialFileId) {
+      metadata = recovered;
     }
-    const raw = localStorage.getItem(SYNC_META_STORAGE_KEY);
-    if (!raw) {
-      const initial = createDefaultSyncMetadata();
-      localStorage.setItem(SYNC_META_STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
-    const parsed = JSON.parse(raw) as Partial<DriveSyncMetadata>;
-    return {
-      ...createDefaultSyncMetadata(),
-      ...parsed,
-      officialFileName: OFFICIAL_BACKUP_FILENAME,
-      preservedExtraFields:
-        parsed.preservedExtraFields && typeof parsed.preservedExtraFields === 'object'
-          ? parsed.preservedExtraFields
-          : {},
-      preRestoreSnapshots: Array.isArray(parsed.preRestoreSnapshots)
-        ? parsed.preRestoreSnapshots
-        : [],
-    };
-  } catch {
-    return createDefaultSyncMetadata();
   }
+
+  const snapshots = await loadPreRestoreSnapshots();
+  const extraFields = await loadPreservedExtraFields();
+  return { metadata, snapshots, extraFields };
+};
+
+export const saveSyncMetadataWithStatus = (
+  meta: DriveSyncMetadata
+): { metadata: DriveSyncMetadata; saveResult: StorageSaveResult } => {
+  const { metadata, result } = saveCompactSyncMetadata(meta);
+  return { metadata, saveResult: result };
 };
 
 export const saveSyncMetadata = (meta: DriveSyncMetadata): DriveSyncMetadata => {
-  const sanitized: DriveSyncMetadata = {
-    ...meta,
-    officialFileName: OFFICIAL_BACKUP_FILENAME,
-    preservedExtraFields:
-      (stripSensitiveKeys(meta.preservedExtraFields) as Record<string, unknown>) || {},
-  };
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(SYNC_META_STORAGE_KEY, JSON.stringify(sanitized));
-  }
-  return sanitized;
+  return saveCompactSyncMetadata(meta).metadata;
 };
 
 export const createLocalSnapshot = async (
@@ -315,22 +322,33 @@ export const createLocalSnapshot = async (
   };
 };
 
+// Snapshots são armazenados em IndexedDB/memória, NUNCA dentro de mgmt_hub_drive_sync_meta_v1
 export const appendPreRestoreSnapshot = async (
-  meta: DriveSyncMetadata,
   tools: ManagementTool[],
   reason: string
-): Promise<DriveSyncMetadata> => {
+): Promise<LocalBackupSnapshot[]> => {
   const snapshot = await createLocalSnapshot(tools, reason);
-  const nextMeta: DriveSyncMetadata = {
-    ...meta,
-    preRestoreSnapshots: [snapshot, ...meta.preRestoreSnapshots].slice(0, 5),
-  };
-  return saveSyncMetadata(nextMeta);
+  const existing = await loadPreRestoreSnapshots();
+  return savePreRestoreSnapshots([snapshot, ...existing]);
+};
+
+export const persistRemoteExtraFields = async (
+  extraFields: Record<string, unknown>
+): Promise<void> => {
+  const cleaned =
+    (stripSensitiveKeys(extraFields) as Record<string, unknown>) || {};
+  await savePreservedExtraFields(cleaned);
+};
+
+export const getRemoteExtraFields = async (): Promise<Record<string, unknown>> => {
+  return loadPreservedExtraFields();
 };
 
 const toolsEqual = (a: ManagementTool, b: ManagementTool): boolean => {
-  return JSON.stringify(sanitizeToolsForBackup([a])[0]) ===
-    JSON.stringify(sanitizeToolsForBackup([b])[0]);
+  return (
+    JSON.stringify(sanitizeToolsForBackup([a])[0]) ===
+    JSON.stringify(sanitizeToolsForBackup([b])[0])
+  );
 };
 
 export const safeMergeTools = (
@@ -440,13 +458,13 @@ export const createOfficialBackupFileIfAbsent = async (params: {
   accessToken: string;
   tools: ManagementTool[];
   syncMeta: DriveSyncMetadata;
+  preservedExtraFields?: Record<string, unknown>;
 }): Promise<{
   fileMetadata: DriveFileMetadata;
   alreadyExisted: boolean;
   dataSha256: string;
   rawFileSha256: string;
 }> => {
-  // Segurança: verifica se o arquivo oficial já existe antes de criar para nunca duplicar
   const existing = await findExistingOfficialFile(params.accessToken);
   if (existing.status === 'multiple_found') {
     throw new Error(
@@ -466,12 +484,15 @@ export const createOfficialBackupFileIfAbsent = async (params: {
     };
   }
 
+  const storedExtras =
+    params.preservedExtraFields ?? (await loadPreservedExtraFields());
+
   const built = await buildBackupPayload({
     tools: params.tools,
     installationId: params.syncMeta.installationId,
     revision: params.syncMeta.localRevision,
     createdAt: params.syncMeta.remoteCreatedAt,
-    preservedExtraFields: params.syncMeta.preservedExtraFields,
+    preservedExtraFields: storedExtras,
   });
 
   const boundary = `----fg_backup_${Date.now().toString(36)}`;
@@ -504,7 +525,6 @@ export const createOfficialBackupFileIfAbsent = async (params: {
     await assertDriveResponseOk(res);
     const createdMeta = (await res.json()) as DriveFileMetadata;
 
-    // Pós-criação: validar leitura e SHA-256
     const verifyRaw = await downloadDriveFileRaw(params.accessToken, createdMeta.id);
     const verifySha = await computeSha256Hex(verifyRaw);
     if (verifySha !== built.rawFileSha256) {
@@ -551,7 +571,10 @@ export const checkRemoteBackupOnStartup = async (params: {
     const remoteText = new TextDecoder('utf-8', { fatal: false }).decode(remoteRaw);
     const remoteParsed = await parseBackupJsonContent(remoteText);
 
-    // Proteção: nunca interpretar arquivo remoto vazio como exclusão dos dados locais
+    if (Object.keys(remoteParsed.extraFields).length > 0) {
+      await persistRemoteExtraFields(remoteParsed.extraFields);
+    }
+
     if (remoteParsed.tools.length === 0 && params.localTools.length > 0) {
       return {
         action: 'remote_empty_preserved_local',
@@ -617,7 +640,6 @@ export const checkRemoteBackupOnStartup = async (params: {
       };
     }
 
-    // Divergência: ambos os lados diferem ou não há histórico prévio de sincronização
     const mergeAssessment = safeMergeTools(params.localTools, remoteParsed.tools);
     return {
       action: 'conflict',
@@ -631,8 +653,7 @@ export const checkRemoteBackupOnStartup = async (params: {
       conflict: {
         detectedAt: new Date().toISOString(),
         source: 'startup',
-        reason:
-          'Os dados locais divergem do backup remoto no Google Drive.',
+        reason: 'Os dados locais divergem do backup remoto no Google Drive.',
         localTools: sanitizeToolsForBackup(params.localTools),
         localDataSha256,
         remoteTools: remoteParsed.tools,
@@ -716,7 +737,6 @@ export const performDriveSync = async (params: {
       };
     }
 
-    // Verificação pré-upload: lê metadados e conteúdo atual do mesmo File ID para evitar sobrescrever alterações remotas
     const remoteMeta = await getDriveFileMetadata(
       params.accessToken,
       params.officialFileId
@@ -735,7 +755,6 @@ export const performDriveSync = async (params: {
     const remoteText = new TextDecoder('utf-8', { fatal: false }).decode(remoteRaw);
     const remoteParsed = await parseBackupJsonContent(remoteText);
 
-    // Se já temos exatamente os mesmos dados no remoto e não houve alterações locais reais:
     if (
       snapshotDataSha256 === remoteParsed.dataSha256 &&
       remoteParsed.format === 'versioned_backup' &&
@@ -751,7 +770,6 @@ export const performDriveSync = async (params: {
       };
     }
 
-    // Detecta conflito se o arquivo remoto mudou desde o último sync/carregamento e difere dos dados locais
     const remoteChangedExternally =
       syncMeta.lastSyncedRawFileSha256 !== null &&
       remoteRawSha256 !== syncMeta.lastSyncedRawFileSha256;
@@ -792,19 +810,23 @@ export const performDriveSync = async (params: {
       };
     }
 
-    // Prepara payload versionado preservando createdAt e campos desconhecidos remotos
+    const storedExtras = await loadPreservedExtraFields();
+    const mergedExtras = {
+      ...storedExtras,
+      ...remoteParsed.extraFields,
+    };
+    if (Object.keys(mergedExtras).length > 0) {
+      await persistRemoteExtraFields(mergedExtras);
+    }
+
     const built = await buildBackupPayload({
       tools: snapshotTools,
       installationId: syncMeta.installationId,
       revision: snapshotRevision,
       createdAt: remoteParsed.createdAt || syncMeta.remoteCreatedAt,
-      preservedExtraFields: {
-        ...syncMeta.preservedExtraFields,
-        ...remoteParsed.extraFields,
-      },
+      preservedExtraFields: mergedExtras,
     });
 
-    // Atualiza conteúdo exclusivamente no mesmo File ID via PATCH uploadType=media
     const patchRes = await fetch(
       `${DRIVE_UPLOAD_API}/${encodeURIComponent(
         params.officialFileId
@@ -825,7 +847,6 @@ export const performDriveSync = async (params: {
       throw new Error('File ID divergente após upload.');
     }
 
-    // Verificação pós-upload: relê o arquivo do Drive e compara SHA-256
     const verifyRaw = await downloadDriveFileRaw(
       params.accessToken,
       params.officialFileId
@@ -837,7 +858,6 @@ export const performDriveSync = async (params: {
       );
     }
 
-    // Verifica se o usuário editou ferramentas enquanto o upload estava em trânsito
     const latestAfterUpload = params.getLatestState();
     const editedDuringUpload = latestAfterUpload.localRevision !== snapshotRevision;
 
@@ -973,7 +993,6 @@ export const attemptBestEffortExitSync = async (params: {
     };
   }
 
-  // Só tenta best-effort se não houver risco conhecido de conflito (já houve sync prévio confirmado)
   if (!params.syncMeta.lastSyncedRawFileSha256) {
     return {
       attempted: false,
@@ -983,12 +1002,13 @@ export const attemptBestEffortExitSync = async (params: {
     };
   }
 
+  const storedExtras = await loadPreservedExtraFields();
   const built = await buildBackupPayload({
     tools: sanitizedTools,
     installationId: params.syncMeta.installationId,
     revision: params.syncMeta.localRevision,
     createdAt: params.syncMeta.remoteCreatedAt,
-    preservedExtraFields: params.syncMeta.preservedExtraFields,
+    preservedExtraFields: storedExtras,
   });
 
   const canUseKeepalive = built.bytes.byteLength <= 60 * 1024;

@@ -409,13 +409,12 @@ describe('Fase 4 — Automação Completa e Integridade Google Drive', () => {
     assert.equal(prep.hasLocalChanges, true);
     assert.equal(prep.mergeAssessment.isSafe, true);
 
-    const metaWithSnap = await appendPreRestoreSnapshot(
-      createDefaultSyncMetadata('official-1'),
+    const updatedSnapshots = await appendPreRestoreSnapshot(
       localTools,
       'Antes de restaurar'
     );
-    assert.equal(metaWithSnap.preRestoreSnapshots.length, 1);
-    assert.equal(metaWithSnap.preRestoreSnapshots[0].tools.length, 2);
+    assert.equal(updatedSnapshots.length, 1);
+    assert.equal(updatedSnapshots[0].tools.length, 2);
   });
 
   it('trata token expirado (401), falha de rede e upload interrompido sem afirmar conclusão', async () => {

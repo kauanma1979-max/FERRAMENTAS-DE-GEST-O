@@ -7,6 +7,7 @@ import ConfirmModal from './components/ConfirmModal';
 import ToastContainer from './components/ToastContainer';
 import DriveBackupSection from './components/DriveBackupSection';
 import { parseBackupJsonContent } from './services/driveSync';
+import { safeSavePrimaryToolsToLocalStorage } from './services/localBackupStorage';
 import { ManagementTool, ToastMessage, ToastType } from './types';
 
 const STORAGE_KEY = 'mgmt_hub_tools_v2';
@@ -49,12 +50,6 @@ const App: React.FC = () => {
     setIsToolsLoaded(true);
   }, []);
 
-  useEffect(() => {
-    if (isToolsLoaded && tools.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(tools));
-    }
-  }, [tools, isToolsLoaded]);
-
   const addToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = Math.random().toString(36).substr(2, 9);
     setToasts((prev) => [...prev, { id, message, type }]);
@@ -62,6 +57,23 @@ const App: React.FC = () => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3000);
   }, []);
+
+  useEffect(() => {
+    if (isToolsLoaded && tools.length > 0) {
+      const res = safeSavePrimaryToolsToLocalStorage(
+        STORAGE_KEY,
+        JSON.stringify(tools)
+      );
+      if (!res.ok) {
+        addToast(
+          res.quotaExceeded
+            ? 'Armazenamento local cheio. Exporte o JSON ou sincronize com o Drive para não perder alterações.'
+            : 'Não foi possível salvar os dados localmente.',
+          'error'
+        );
+      }
+    }
+  }, [tools, isToolsLoaded, addToast]);
 
   const handleAddTool = () => {
     setEditingTool(null);
@@ -144,13 +156,27 @@ const App: React.FC = () => {
     reader.readAsText(file);
   };
 
-  const handleRestoreFromDrive = useCallback((restoredTools: ManagementTool[]) => {
-    setTools(restoredTools);
-    setHasSavedLocalData(true);
-    if (restoredTools.length > 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(restoredTools));
-    }
-  }, []);
+  const handleRestoreFromDrive = useCallback(
+    (restoredTools: ManagementTool[]) => {
+      setTools(restoredTools);
+      setHasSavedLocalData(true);
+      if (restoredTools.length > 0) {
+        const res = safeSavePrimaryToolsToLocalStorage(
+          STORAGE_KEY,
+          JSON.stringify(restoredTools)
+        );
+        if (!res.ok) {
+          addToast(
+            res.quotaExceeded
+              ? 'Armazenamento local no limite ao salvar dados restaurados. Exporte o JSON por segurança.'
+              : 'Erro ao persistir dados restaurados localmente.',
+            'error'
+          );
+        }
+      }
+    },
+    [addToast]
+  );
 
   const handleDragStart = (index: number) => {
     setDraggedIndex(index);
