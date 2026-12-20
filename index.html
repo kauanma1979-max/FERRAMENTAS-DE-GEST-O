@@ -1,10 +1,22 @@
 
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-br" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FERRAMENTAS DE GESTÃO</title>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('mgmt_hub_theme_v1');
+                var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+                document.documentElement.setAttribute('data-theme', theme);
+                document.documentElement.style.colorScheme = theme;
+            } catch (e) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        })();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -18,15 +30,6 @@
             background-size: 400% 100%;
             animation: gradient-shift 15s ease infinite;
         }
-        .glass-effect {
-            background: rgba(13, 18, 28, 0.76);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            border: 1px solid rgba(255, 255, 255, 0.11);
-            box-shadow:
-                inset 0 1px 0 rgba(255, 255, 255, 0.08),
-                0 20px 44px -14px rgba(0, 0, 0, 0.75);
-        }
         .fade-in {
             animation: fadeIn 0.5s ease-out forwards;
         }
@@ -35,14 +38,20 @@
             to { opacity: 1; transform: translateY(0); }
         }
         html, body {
-            background-color: #06090f;
-            color: #f8fafc;
             margin: 0;
             font-family: 'Inter', system-ui, -apple-system, sans-serif;
             overflow-x: clip;
+        }
+
+        /* ===== TEMA ESCURO (Glassmorphism) ===== */
+        html[data-theme="dark"],
+        html[data-theme="dark"] body {
+            background-color: #06090f;
+            color: #f8fafc;
             color-scheme: dark;
         }
-        .mesh-gradient-light {
+        html[data-theme="dark"] body,
+        html[data-theme="dark"] .mesh-gradient-light {
             background-color: #06090f;
             background-image:
                 radial-gradient(ellipse 60% 45% at 8% 12%, rgba(20, 218, 194, 0.16) 0%, transparent 65%),
@@ -51,7 +60,16 @@
                 radial-gradient(ellipse 55% 45% at 88% 88%, rgba(192, 132, 252, 0.16) 0%, transparent 65%);
             background-attachment: fixed;
         }
-        .brutalist-card {
+        html[data-theme="dark"] .glass-effect {
+            background: rgba(13, 18, 28, 0.76);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                0 20px 44px -14px rgba(0, 0, 0, 0.75);
+        }
+        html[data-theme="dark"] .brutalist-card {
             background: linear-gradient(145deg, rgba(19, 27, 40, 0.82), rgba(10, 14, 22, 0.86));
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
@@ -60,7 +78,7 @@
                 inset 0 1px 0 rgba(255, 255, 255, 0.1),
                 0 24px 50px -16px rgba(0, 0, 0, 0.8);
         }
-        .brutalist-card-sm {
+        html[data-theme="dark"] .brutalist-card-sm {
             background: linear-gradient(145deg, rgba(17, 24, 36, 0.82), rgba(10, 14, 22, 0.88));
             backdrop-filter: blur(18px);
             -webkit-backdrop-filter: blur(18px);
@@ -69,13 +87,51 @@
                 inset 0 1px 0 rgba(255, 255, 255, 0.08),
                 0 16px 36px -14px rgba(0, 0, 0, 0.78);
         }
-        .brutalist-card-hover:hover {
+        html[data-theme="dark"] .brutalist-card-hover:hover {
             transform: translateY(-2px);
             border-color: rgba(45, 212, 191, 0.45);
             box-shadow:
                 inset 0 1px 0 rgba(255, 255, 255, 0.14),
                 0 0 28px -8px rgba(45, 212, 191, 0.3),
                 0 24px 48px -16px rgba(0, 0, 0, 0.88);
+        }
+
+        /* ===== TEMA CLARO (Original) ===== */
+        html[data-theme="light"],
+        html[data-theme="light"] body {
+            background-color: #f4f6f9;
+            color: #111111;
+            color-scheme: light;
+        }
+        html[data-theme="light"] body,
+        html[data-theme="light"] .mesh-gradient-light {
+            background-color: #f4f6f9;
+            background-image:
+                radial-gradient(at 0% 0%, hsla(189, 100%, 88%, 0.7) 0, transparent 50%),
+                radial-gradient(at 100% 0%, hsla(270, 90%, 92%, 0.65) 0, transparent 50%),
+                radial-gradient(at 50% 100%, hsla(42, 95%, 86%, 0.55) 0, transparent 55%);
+            background-attachment: fixed;
+        }
+        html[data-theme="light"] .glass-effect {
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.12);
+        }
+        html[data-theme="light"] .brutalist-card {
+            background: #ffffff;
+            border: 3px solid #111111;
+            box-shadow: 6px 6px 0px #111111;
+        }
+        html[data-theme="light"] .brutalist-card-sm {
+            background: #ffffff;
+            border: 2px solid #111111;
+            box-shadow: 4px 4px 0px #111111;
+        }
+        html[data-theme="light"] .brutalist-card-hover:hover {
+            transform: translate(-2px, -2px);
+            box-shadow: 8px 8px 0px #111111;
         }
     </style>
     <script type="importmap">

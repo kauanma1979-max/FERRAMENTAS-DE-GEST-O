@@ -40,6 +40,7 @@ import {
   sanitizeToolsForBackup,
   saveSyncMetadataWithStatus,
 } from '../services/driveSync';
+import { useTheme } from '../services/themeContext';
 
 interface DriveBackupSectionProps {
   tools: ManagementTool[];
@@ -72,6 +73,7 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
   onImportLocal,
   onNotify,
 }) => {
+  const { isDark } = useTheme();
   const [user, setUser] = useState<GoogleUserInfo | null>(null);
   const [hasMemoryToken, setHasMemoryToken] = useState(false);
   const [tokenExpired, setTokenExpired] = useState(false);
@@ -998,43 +1000,97 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
   ]);
 
   const statusBadge = useMemo(() => {
+    if (isDark) {
+      switch (automationStatus) {
+        case 'syncing':
+          return { text: 'Sincronizando...', cls: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' };
+        case 'idle_synced':
+          return { text: 'Ativa — Sincronizado', cls: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' };
+        case 'pending_changes':
+          return { text: 'Ativa — Alterações pendentes', cls: 'bg-amber-500/20 text-amber-200 border border-amber-400/30' };
+        case 'conflict':
+          return { text: 'Conflito pendente', cls: 'bg-red-500/20 text-red-200 border border-red-400/30' };
+        case 'paused_token_expired':
+          return { text: 'Pausada — Token expirado', cls: 'bg-amber-500/20 text-amber-200 border border-amber-400/30' };
+        case 'paused_offline':
+          return { text: 'Pausada — Offline', cls: 'bg-white/10 text-slate-200 border border-white/15' };
+        case 'needs_file_link':
+          return { text: 'Vincular arquivo oficial', cls: 'bg-purple-500/20 text-purple-200 border border-purple-400/30' };
+        default:
+          return { text: 'Aguardando conexão Google', cls: 'bg-white/10 text-slate-200 border border-white/15' };
+      }
+    }
     switch (automationStatus) {
       case 'syncing':
-        return { text: 'Sincronizando...', cls: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' };
+        return { text: 'Sincronizando...', cls: 'bg-cyan-100 text-cyan-900' };
       case 'idle_synced':
-        return { text: 'Ativa — Sincronizado', cls: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' };
+        return { text: 'Ativa — Sincronizado', cls: 'bg-emerald-100 text-emerald-900' };
       case 'pending_changes':
-        return { text: 'Ativa — Alterações pendentes', cls: 'bg-amber-500/20 text-amber-200 border border-amber-400/30' };
+        return { text: 'Ativa — Alterações pendentes', cls: 'bg-amber-100 text-amber-900' };
       case 'conflict':
-        return { text: 'Conflito pendente', cls: 'bg-red-500/20 text-red-200 border border-red-400/30' };
+        return { text: 'Conflito pendente', cls: 'bg-red-100 text-red-900' };
       case 'paused_token_expired':
-        return { text: 'Pausada — Token expirado', cls: 'bg-amber-500/20 text-amber-200 border border-amber-400/30' };
+        return { text: 'Pausada — Token expirado', cls: 'bg-amber-100 text-amber-900' };
       case 'paused_offline':
-        return { text: 'Pausada — Offline', cls: 'bg-white/10 text-slate-200 border border-white/15' };
+        return { text: 'Pausada — Offline', cls: 'bg-gray-200 text-gray-800' };
       case 'needs_file_link':
-        return { text: 'Vincular arquivo oficial', cls: 'bg-purple-500/20 text-purple-200 border border-purple-400/30' };
+        return { text: 'Vincular arquivo oficial', cls: 'bg-purple-100 text-purple-900' };
       default:
-        return { text: 'Aguardando conexão Google', cls: 'bg-white/10 text-slate-200 border border-white/15' };
+        return { text: 'Aguardando conexão Google', cls: 'bg-gray-100 text-gray-800' };
     }
-  }, [automationStatus]);
+  }, [automationStatus, isDark]);
+
+  const cardBoxClass = isDark
+    ? 'bg-white/[0.04] rounded-2xl p-4 border border-white/10'
+    : 'bg-black/[0.03] rounded-2xl p-4 border border-black/5';
+
+  const secondaryBtnClass = isDark
+    ? 'inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 text-slate-100 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 transition-colors disabled:opacity-50'
+    : 'inline-flex items-center gap-2 bg-white hover:bg-black/5 text-black font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-black/15 transition-colors disabled:opacity-50';
 
   return (
     <section
       aria-labelledby="drive-backup-heading"
-      className="mt-10 glass-effect rounded-3xl p-6 sm:p-8 border border-white/12 shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
+      className={`mt-10 glass-effect rounded-3xl p-6 sm:p-8 ${
+        isDark
+          ? 'border border-white/12 shadow-[0_12px_40px_rgba(0,0,0,0.45)]'
+          : 'border border-black/10 shadow-sm'
+      }`}
     >
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6 border-b border-white/10">
+      <div
+        className={`flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6 border-b ${
+          isDark ? 'border-white/10' : 'border-black/10'
+        }`}
+      >
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-teal-500/20 text-teal-200 border border-teal-400/35">
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider ${
+                isDark
+                  ? 'bg-teal-500/20 text-teal-200 border border-teal-400/35'
+                  : 'bg-black text-white'
+              }`}
+            >
               Backup Automatizado
             </span>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-white/[0.06] text-slate-300 border border-white/12">
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider border ${
+                isDark
+                  ? 'bg-white/[0.06] text-slate-300 border-white/12'
+                  : 'bg-black/5 text-black/70 border-black/10'
+              }`}
+            >
               Escopo: drive.file
             </span>
             {hasPendingChanges && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-200 border border-amber-400/35">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider border ${
+                  isDark
+                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/35'
+                    : 'bg-amber-100 text-amber-900 border-amber-300'
+                }`}
+              >
                 <i className="fa-solid fa-clock-rotate-left text-[10px]" />
                 Alterações pendentes
               </span>
@@ -1042,28 +1098,46 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
           </div>
           <h2
             id="drive-backup-heading"
-            className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight"
+            className={`text-xl sm:text-2xl font-black uppercase tracking-tight ${
+              isDark ? 'text-white' : 'text-black'
+            }`}
           >
             BACKUP E SINCRONIZAÇÃO GOOGLE DRIVE
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+          <p className={`text-xs sm:text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-black/60'}`}>
             Sincronização manual, autosave a cada 20 minutos quando houver diferenças, envio best-effort ao sair e verificação segura ao abrir.
           </p>
         </div>
 
         {/* Google Connection Status */}
         <div className="flex flex-col sm:items-end gap-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/12">
+          <div
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border ${
+              isDark
+                ? 'bg-white/[0.06] border-white/12'
+                : 'bg-black/5 border-black/10'
+            }`}
+          >
             <span
               className={`w-2.5 h-2.5 rounded-full ${
                 isConnectedWithToken
-                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                  ? isDark
+                    ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                    : 'bg-emerald-500'
                   : tokenExpired && user
-                    ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]'
-                    : 'bg-slate-500'
+                    ? isDark
+                      ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]'
+                      : 'bg-amber-500'
+                    : isDark
+                      ? 'bg-slate-500'
+                      : 'bg-gray-400'
               }`}
             />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-100">
+            <span
+              className={`text-xs font-bold uppercase tracking-wider ${
+                isDark ? 'text-slate-100' : 'text-black'
+              }`}
+            >
               {isConnectedWithToken
                 ? 'Google Conectado'
                 : tokenExpired && user
@@ -1072,29 +1146,35 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
             </span>
           </div>
           {user?.email && (
-            <span className="text-xs font-mono text-slate-400">{user.email}</span>
+            <span className={`text-xs font-mono ${isDark ? 'text-slate-400' : 'text-black/60'}`}>
+              {user.email}
+            </span>
           )}
         </div>
       </div>
 
       {/* Status Dashboard Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-5 border-b border-white/10">
-        <div className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 py-5 border-b ${
+          isDark ? 'border-white/10' : 'border-black/10'
+        }`}
+      >
+        <div className={cardBoxClass}>
+          <p className={`text-[11px] font-bold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-400' : 'text-black/50'}`}>
             Arquivo Oficial
           </p>
-          <p className="text-sm font-mono font-bold text-white break-all">
+          <p className={`text-sm font-mono font-bold break-all ${isDark ? 'text-white' : 'text-black'}`}>
             {OFFICIAL_BACKUP_FILENAME}
           </p>
-          <p className="text-[11px] font-mono text-slate-400 break-all mt-1">
+          <p className={`text-[11px] font-mono break-all mt-1 ${isDark ? 'text-slate-400' : 'text-black/55'}`}>
             {syncMeta.officialFileId
               ? `File ID: ${syncMeta.officialFileId}`
               : 'File ID ainda não vinculado nesta sessão/navegador'}
           </p>
         </div>
 
-        <div className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+        <div className={cardBoxClass}>
+          <p className={`text-[11px] font-bold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-400' : 'text-black/50'}`}>
             Status da Automação
           </p>
           <span
@@ -1102,36 +1182,40 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
           >
             {statusBadge.text}
           </span>
-          <p className="text-[11px] text-slate-400 mt-1.5">
+          <p className={`text-[11px] mt-1.5 ${isDark ? 'text-slate-400' : 'text-black/60'}`}>
             {hasPendingChanges
               ? `Revisão local ${syncMeta.localRevision} com alterações pendentes.`
               : `Revisão ${syncMeta.localRevision} igual ao último estado validado.`}
           </p>
         </div>
 
-        <div className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+        <div className={cardBoxClass}>
+          <p className={`text-[11px] font-bold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-400' : 'text-black/50'}`}>
             Última Sincronização
           </p>
-          <p className="text-sm font-bold text-white">
+          <p className={`text-sm font-bold ${isDark ? 'text-white' : 'text-black'}`}>
             {syncMeta.lastSyncedAt
               ? formatDateTime(syncMeta.lastSyncedAt)
               : 'Nenhuma nesta sessão'}
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-black/60'}`}>
             Próximo autosave: {autosaveCountdownLabel}
           </p>
         </div>
 
-        <div className="sm:col-span-2 lg:col-span-3 bg-white/[0.04] rounded-2xl p-4 border border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div
+          className={`sm:col-span-2 lg:col-span-3 ${cardBoxClass} flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2`}
+        >
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+            <p className={`text-[11px] font-bold uppercase tracking-wider mb-0.5 ${isDark ? 'text-slate-400' : 'text-black/50'}`}>
               Último Resultado
             </p>
-            <p className="text-xs sm:text-sm font-medium text-slate-200">{lastResult}</p>
+            <p className={`text-xs sm:text-sm font-medium ${isDark ? 'text-slate-200' : 'text-black/85'}`}>
+              {lastResult}
+            </p>
           </div>
           {syncMeta.lastSyncedDataSha256 && (
-            <div className="text-[11px] font-mono text-slate-400 sm:text-right">
+            <div className={`text-[11px] font-mono sm:text-right ${isDark ? 'text-slate-400' : 'text-black/55'}`}>
               <div>SHA-256 dados: {syncMeta.lastSyncedDataSha256.slice(0, 16)}…</div>
               <div>Ferramentas locais: {tools.length}</div>
             </div>
@@ -1146,7 +1230,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
             type="button"
             onClick={handleConnect}
             disabled={isConnecting}
-            className="inline-flex items-center gap-2.5 bg-white hover:bg-slate-100 text-slate-900 font-semibold text-sm px-4 py-2.5 rounded-xl border border-white/25 shadow-sm transition-colors disabled:opacity-50"
+            className={`inline-flex items-center gap-2.5 bg-white font-semibold text-sm px-4 py-2.5 rounded-xl border shadow-sm transition-colors disabled:opacity-50 ${
+              isDark
+                ? 'hover:bg-slate-100 text-slate-900 border-white/25'
+                : 'hover:bg-gray-50 text-black border-black/20'
+            }`}
           >
             <svg
               className="w-4 h-4 flex-shrink-0"
@@ -1185,7 +1273,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
               type="button"
               onClick={() => executeSync({ trigger: 'manual', force: true })}
               disabled={!syncMeta.officialFileId || isSyncing || isRestoring || !isOnline}
-              className="inline-flex items-center gap-2 bg-gradient-to-r from-teal-500/90 to-emerald-500/90 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-teal-300/50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className={`inline-flex items-center gap-2 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDark
+                  ? 'bg-gradient-to-r from-teal-500/90 to-emerald-500/90 hover:from-teal-400 hover:to-emerald-400 text-slate-950 border border-teal-300/50'
+                  : 'bg-black hover:bg-black/85 text-white'
+              }`}
             >
               <i className={`fa-solid ${isSyncing ? 'fa-spinner fa-spin' : 'fa-rotate'}`} />
               <span>{isSyncing ? 'Sincronizando...' : 'Sincronizar agora'}</span>
@@ -1195,7 +1287,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
               type="button"
               onClick={handleManualRestoreClick}
               disabled={!syncMeta.officialFileId || isSyncing || isRestoring || !isOnline}
-              className="inline-flex items-center gap-2 bg-purple-600/80 hover:bg-purple-500/90 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-purple-400/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className={`inline-flex items-center gap-2 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDark
+                  ? 'bg-purple-600/80 hover:bg-purple-500/90 text-white border border-purple-400/40'
+                  : 'bg-purple-700 hover:bg-purple-800 text-white'
+              }`}
             >
               <i
                 className={`fa-solid ${
@@ -1209,9 +1305,9 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
               type="button"
               onClick={handlePickOfficialFile}
               disabled={isPickingFile || isSyncing || isRestoring}
-              className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 text-slate-100 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 transition-colors disabled:opacity-50"
+              className={secondaryBtnClass}
             >
-              <i className="fa-brands fa-google-drive text-teal-300" />
+              <i className={`fa-brands fa-google-drive ${isDark ? 'text-teal-300' : ''}`} />
               <span>
                 {isPickingFile
                   ? 'Abrindo Picker...'
@@ -1226,7 +1322,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
                 type="button"
                 onClick={handleCreateOfficialIfAbsent}
                 disabled={isCreatingOfficial || isSyncing}
-                className="inline-flex items-center gap-2 bg-cyan-600/85 hover:bg-cyan-500/90 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-cyan-400/40 transition-colors disabled:opacity-50"
+                className={`inline-flex items-center gap-2 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-colors disabled:opacity-50 ${
+                  isDark
+                    ? 'bg-cyan-600/85 hover:bg-cyan-500/90 border border-cyan-400/40'
+                    : 'bg-cyan-700 hover:bg-cyan-800'
+                }`}
               >
                 <i className="fa-solid fa-file-circle-plus" />
                 <span>
@@ -1239,21 +1339,17 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
           </>
         )}
 
-        <button
-          type="button"
-          onClick={onExportLocal}
-          className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 text-slate-100 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 transition-colors"
-        >
-          <i className="fa-solid fa-download text-teal-300" />
+        <button type="button" onClick={onExportLocal} className={secondaryBtnClass}>
+          <i className={`fa-solid fa-download ${isDark ? 'text-teal-300' : ''}`} />
           <span>Exportar JSON</span>
         </button>
 
         <button
           type="button"
           onClick={() => importInputRef.current?.click()}
-          className="inline-flex items-center gap-2 bg-white/5 hover:bg-white/10 text-slate-100 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 transition-colors"
+          className={secondaryBtnClass}
         >
-          <i className="fa-solid fa-upload text-purple-300" />
+          <i className={`fa-solid fa-upload ${isDark ? 'text-purple-300' : ''}`} />
           <span>Importar JSON</span>
         </button>
         <input
@@ -1268,7 +1364,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
           <button
             type="button"
             onClick={handleDisconnect}
-            className="inline-flex items-center gap-2 bg-red-500/15 hover:bg-red-500/25 text-red-200 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border border-red-400/30 transition-colors ml-auto"
+            className={`inline-flex items-center gap-2 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl border transition-colors ml-auto ${
+              isDark
+                ? 'bg-red-500/15 hover:bg-red-500/25 text-red-200 border-red-400/30'
+                : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200'
+            }`}
           >
             <i className="fa-solid fa-right-from-bracket" />
             <span>Desconectar Google</span>
@@ -1278,8 +1378,14 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
 
       {/* Banners de alerta / erro / expiração */}
       {missingDriveScope && (
-        <div className="mb-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-4 text-xs text-red-200 space-y-1">
-          <p className="font-bold uppercase tracking-wider text-red-100">
+        <div
+          className={`mb-4 rounded-2xl border p-4 text-xs space-y-1 ${
+            isDark
+              ? 'border-red-400/35 bg-red-500/15 text-red-200'
+              : 'border-red-300 bg-red-50 text-red-900'
+          }`}
+        >
+          <p className={`font-bold uppercase tracking-wider ${isDark ? 'text-red-100' : ''}`}>
             Permissão drive.file não concedida
           </p>
           <p>
@@ -1289,8 +1395,14 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       )}
 
       {tokenExpired && user && !hasMemoryToken && (
-        <div className="mb-4 rounded-2xl border border-amber-400/35 bg-amber-500/15 p-4 text-xs text-amber-200 space-y-1">
-          <p className="font-bold uppercase tracking-wider text-amber-100">
+        <div
+          className={`mb-4 rounded-2xl border p-4 text-xs space-y-1 ${
+            isDark
+              ? 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+              : 'border-amber-300 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <p className={`font-bold uppercase tracking-wider ${isDark ? 'text-amber-100' : ''}`}>
             Autorização expirada — Automação pausada
           </p>
           <p>
@@ -1300,48 +1412,95 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       )}
 
       {unauthorizedDomainInfo && (
-        <div className="mb-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-4 text-xs text-red-200 space-y-1.5">
-          <p className="font-bold uppercase tracking-wider text-red-100">
+        <div
+          className={`mb-4 rounded-2xl border p-4 text-xs space-y-1.5 ${
+            isDark
+              ? 'border-red-400/35 bg-red-500/15 text-red-200'
+              : 'border-red-300 bg-red-50 text-red-950'
+          }`}
+        >
+          <p className={`font-bold uppercase tracking-wider ${isDark ? 'text-red-100' : ''}`}>
             Domínio não autorizado no Firebase Authentication (auth/unauthorized-domain)
           </p>
           <p>
-            O domínio atual <code className="font-mono font-bold text-white">{unauthorizedDomainInfo.hostname}</code> precisa ser adicionado na lista de domínios autorizados do projeto Firebase{' '}
-            <code className="font-mono font-bold text-white">{unauthorizedDomainInfo.projectId}</code> (authDomain: <code className="font-mono text-red-100">{unauthorizedDomainInfo.authDomain}</code>).
+            O domínio atual{' '}
+            <code className={`font-mono font-bold ${isDark ? 'text-white' : ''}`}>
+              {unauthorizedDomainInfo.hostname}
+            </code>{' '}
+            precisa ser adicionado na lista de domínios autorizados do projeto Firebase{' '}
+            <code className={`font-mono font-bold ${isDark ? 'text-white' : ''}`}>
+              {unauthorizedDomainInfo.projectId}
+            </code>{' '}
+            (authDomain:{' '}
+            <code className={`font-mono ${isDark ? 'text-red-100' : ''}`}>
+              {unauthorizedDomainInfo.authDomain}
+            </code>
+            ).
           </p>
-          <p className="text-red-200">
+          <p className={isDark ? 'text-red-200' : 'text-red-900'}>
             Acesse Firebase Console → projeto <strong>{unauthorizedDomainInfo.projectId}</strong> → Authentication → Settings → Authorized domains → Add domain → informe <strong>{unauthorizedDomainInfo.hostname}</strong>.
           </p>
         </div>
       )}
 
       {lastErrorBanner && !unauthorizedDomainInfo && (
-        <div className="mb-4 rounded-2xl border border-red-400/35 bg-red-500/15 p-4 text-xs text-red-200">
-          <p className="font-bold uppercase tracking-wider text-red-100 mb-1">Aviso de Sincronização</p>
+        <div
+          className={`mb-4 rounded-2xl border p-4 text-xs ${
+            isDark
+              ? 'border-red-400/35 bg-red-500/15 text-red-200'
+              : 'border-red-300 bg-red-50 text-red-900'
+          }`}
+        >
+          <p className={`font-bold uppercase tracking-wider mb-1 ${isDark ? 'text-red-100' : ''}`}>
+            Aviso de Sincronização
+          </p>
           <p>{lastErrorBanner}</p>
         </div>
       )}
 
       {/* Snapshots locais de segurança (pré-restauração) */}
       {preRestoreSnapshots.length > 0 && (
-        <details className="mt-2 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
-          <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-slate-200">
+        <details
+          className={`mt-2 rounded-2xl border p-4 ${
+            isDark ? 'border-white/12 bg-white/[0.04]' : 'border-black/10 bg-white/70'
+          }`}
+        >
+          <summary
+            className={`cursor-pointer text-xs font-bold uppercase tracking-wider ${
+              isDark ? 'text-slate-200' : 'text-black/75'
+            }`}
+          >
             Snapshots locais pré-restauração ({preRestoreSnapshots.length})
           </summary>
           <ul className="mt-3 space-y-2">
             {preRestoreSnapshots.map((snap) => (
               <li
                 key={snap.id}
-                className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white/[0.04] px-3 py-2 rounded-xl border border-white/10"
+                className={`flex flex-wrap items-center justify-between gap-2 text-xs px-3 py-2 rounded-xl border ${
+                  isDark
+                    ? 'bg-white/[0.04] border-white/10'
+                    : 'bg-black/[0.03] border-black/5'
+                }`}
               >
                 <div>
-                  <span className="font-bold text-white">{formatDateTime(snap.savedAt)}</span>{' '}
-                  <span className="text-slate-300">• {snap.tools.length} ferramentas</span>{' '}
-                  <span className="text-slate-400">— {snap.reason}</span>
+                  <span className={`font-bold ${isDark ? 'text-white' : 'text-black'}`}>
+                    {formatDateTime(snap.savedAt)}
+                  </span>{' '}
+                  <span className={isDark ? 'text-slate-300' : 'text-black/60'}>
+                    • {snap.tools.length} ferramentas
+                  </span>{' '}
+                  <span className={isDark ? 'text-slate-400' : 'text-black/50'}>
+                    — {snap.reason}
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleRestoreSnapshot(snap)}
-                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-teal-500/25 hover:text-teal-200 text-slate-100 font-bold text-[11px] uppercase border border-white/15 transition-colors"
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] uppercase transition-colors ${
+                    isDark
+                      ? 'bg-white/10 hover:bg-teal-500/25 hover:text-teal-200 text-slate-100 border border-white/15'
+                      : 'bg-black/10 hover:bg-black hover:text-white'
+                  }`}
                 >
                   Reverter para este snapshot
                 </button>
@@ -1354,35 +1513,53 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       {/* Modal de Resolução de Conflito (3 Opções) */}
       {activeConflict && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-md" />
-          <div className="relative bg-[#0d1420]/95 backdrop-blur-xl w-full max-w-xl rounded-3xl p-8 shadow-[0_24px_60px_rgba(0,0,0,0.65)] border border-white/15 fade-in max-h-[90vh] overflow-y-auto">
-            <h3 className="text-xl font-black text-white uppercase tracking-tight mb-2">
+          <div className={`absolute inset-0 backdrop-blur-md ${isDark ? 'bg-black/70' : 'bg-black/45'}`} />
+          <div
+            className={`relative backdrop-blur-xl w-full max-w-xl rounded-3xl p-8 fade-in max-h-[90vh] overflow-y-auto ${
+              isDark
+                ? 'bg-[#0d1420]/95 shadow-[0_24px_60px_rgba(0,0,0,0.65)] border border-white/15'
+                : 'glass-effect bg-white shadow-2xl border border-black/10'
+            }`}
+          >
+            <h3 className={`text-xl font-black uppercase tracking-tight mb-2 ${isDark ? 'text-white' : 'text-black'}`}>
               Conflito entre Local e Google Drive
             </h3>
-            <p className="text-sm text-slate-300 mb-4 leading-relaxed">
+            <p className={`text-sm mb-4 leading-relaxed ${isDark ? 'text-slate-300' : 'text-black/75'}`}>
               {activeConflict.reason} Nenhum dado foi sobrescrito automaticamente. Escolha como prosseguir:
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 text-xs">
-              <div className="bg-white/[0.04] rounded-2xl p-4 border border-white/12">
-                <p className="font-bold uppercase text-slate-400 mb-1">Dados Locais</p>
-                <p className="font-bold text-white text-sm">
+              <div
+                className={`rounded-2xl p-4 border ${
+                  isDark ? 'bg-white/[0.04] border-white/12' : 'bg-black/[0.03] border-black/10'
+                }`}
+              >
+                <p className={`font-bold uppercase mb-1 ${isDark ? 'text-slate-400' : 'text-black/50'}`}>
+                  Dados Locais
+                </p>
+                <p className={`font-bold text-sm ${isDark ? 'text-white' : 'text-black'}`}>
                   {activeConflict.localTools.length} ferramenta(s)
                 </p>
-                <p className="font-mono text-[11px] text-slate-400 mt-1 break-all">
+                <p className={`font-mono text-[11px] mt-1 break-all ${isDark ? 'text-slate-400' : 'text-black/60'}`}>
                   SHA: {activeConflict.localDataSha256.slice(0, 18)}…
                 </p>
               </div>
-              <div className="bg-white/[0.04] rounded-2xl p-4 border border-white/12">
-                <p className="font-bold uppercase text-slate-400 mb-1">Dados do Drive</p>
-                <p className="font-bold text-white text-sm">
+              <div
+                className={`rounded-2xl p-4 border ${
+                  isDark ? 'bg-white/[0.04] border-white/12' : 'bg-black/[0.03] border-black/10'
+                }`}
+              >
+                <p className={`font-bold uppercase mb-1 ${isDark ? 'text-slate-400' : 'text-black/50'}`}>
+                  Dados do Drive
+                </p>
+                <p className={`font-bold text-sm ${isDark ? 'text-white' : 'text-black'}`}>
                   {activeConflict.remoteTools.length} ferramenta(s)
                 </p>
-                <p className="font-mono text-[11px] text-slate-400 mt-1 break-all">
+                <p className={`font-mono text-[11px] mt-1 break-all ${isDark ? 'text-slate-400' : 'text-black/60'}`}>
                   SHA: {activeConflict.remoteDataSha256.slice(0, 18)}…
                 </p>
                 {activeConflict.remoteModifiedTime && (
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-black/55'}`}>
                     Modificado: {formatDateTime(activeConflict.remoteModifiedTime)}
                   </p>
                 )}
@@ -1392,8 +1569,12 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
             <div
               className={`rounded-2xl p-3.5 text-xs mb-6 border ${
                 activeConflict.mergeAssessment.isSafe
-                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
-                  : 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                  ? isDark
+                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : isDark
+                    ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
               }`}
             >
               <p className="font-bold uppercase tracking-wider mb-0.5">
@@ -1406,16 +1587,24 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
               <button
                 type="button"
                 onClick={() => handleResolveConflict('keep_local')}
-                className="w-full py-3 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs uppercase tracking-wider transition-colors text-left flex items-center justify-between"
+                className={`w-full py-3 px-4 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-colors text-left flex items-center justify-between ${
+                  isDark
+                    ? 'bg-white/10 hover:bg-white/15 border border-white/15'
+                    : 'bg-black hover:bg-black/85'
+                }`}
               >
                 <span>1. Manter dados locais</span>
-                <i className="fa-solid fa-laptop text-teal-300" />
+                <i className={`fa-solid fa-laptop ${isDark ? 'text-teal-300' : ''}`} />
               </button>
 
               <button
                 type="button"
                 onClick={() => handleResolveConflict('use_drive')}
-                className="w-full py-3 px-4 rounded-xl bg-purple-600/80 hover:bg-purple-500/90 border border-purple-400/40 text-white font-bold text-xs uppercase tracking-wider transition-colors text-left flex items-center justify-between"
+                className={`w-full py-3 px-4 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-colors text-left flex items-center justify-between ${
+                  isDark
+                    ? 'bg-purple-600/80 hover:bg-purple-500/90 border border-purple-400/40'
+                    : 'bg-purple-700 hover:bg-purple-800'
+                }`}
               >
                 <span>2. Utilizar dados do Drive (salva snapshot local antes)</span>
                 <i className="fa-solid fa-cloud-arrow-down" />
@@ -1425,7 +1614,11 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
                 type="button"
                 disabled={!activeConflict.mergeAssessment.isSafe}
                 onClick={() => handleResolveConflict('merge')}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600/85 hover:bg-emerald-500/90 border border-emerald-400/40 text-white font-bold text-xs uppercase tracking-wider transition-colors text-left flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed"
+                className={`w-full py-3 px-4 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-colors text-left flex items-center justify-between disabled:opacity-40 disabled:cursor-not-allowed ${
+                  isDark
+                    ? 'bg-emerald-600/85 hover:bg-emerald-500/90 border border-emerald-400/40'
+                    : 'bg-emerald-700 hover:bg-emerald-800'
+                }`}
               >
                 <span>
                   3. Mesclar dados (
@@ -1445,30 +1638,50 @@ const DriveBackupSection: React.FC<DriveBackupSectionProps> = ({
       {pendingManualRestore && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-black/70 backdrop-blur-md"
+            className={`absolute inset-0 backdrop-blur-md ${isDark ? 'bg-black/70' : 'bg-black/45'}`}
             onClick={() => setPendingManualRestore(null)}
           />
-          <div className="relative bg-[#0d1420]/95 backdrop-blur-xl w-full max-w-md rounded-3xl p-8 shadow-[0_24px_60px_rgba(0,0,0,0.65)] border border-white/15 fade-in">
-            <h3 className="text-lg font-black text-white uppercase tracking-tight mb-2">
+          <div
+            className={`relative backdrop-blur-xl w-full max-w-md rounded-3xl p-8 fade-in ${
+              isDark
+                ? 'bg-[#0d1420]/95 shadow-[0_24px_60px_rgba(0,0,0,0.65)] border border-white/15'
+                : 'glass-effect bg-white shadow-2xl border border-black/10'
+            }`}
+          >
+            <h3 className={`text-lg font-black uppercase tracking-tight mb-2 ${isDark ? 'text-white' : 'text-black'}`}>
               Confirmar Restauração do Drive
             </h3>
-            <p className="text-sm text-slate-300 mb-5">
+            <p className={`text-sm mb-5 ${isDark ? 'text-slate-300' : 'text-black/75'}`}>
               Um snapshot local de segurança será salvo antes de aplicar os{' '}
-              <strong className="text-white">{pendingManualRestore.remoteTools.length}</strong> itens do arquivo{' '}
-              <code className="font-mono text-teal-200">{OFFICIAL_BACKUP_FILENAME}</code>.
+              <strong className={isDark ? 'text-white' : ''}>
+                {pendingManualRestore.remoteTools.length}
+              </strong>{' '}
+              itens do arquivo{' '}
+              <code className={isDark ? 'font-mono text-teal-200' : ''}>
+                {OFFICIAL_BACKUP_FILENAME}
+              </code>
+              .
             </p>
             <div className="flex gap-3">
               <button
                 type="button"
                 onClick={() => setPendingManualRestore(null)}
-                className="flex-1 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 font-bold text-xs uppercase tracking-wider transition-colors"
+                className={`flex-1 py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors ${
+                  isDark
+                    ? 'bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200'
+                    : 'bg-black/5 hover:bg-black/10 text-black'
+                }`}
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmPendingRestore}
-                className="flex-1 py-3 rounded-xl bg-purple-600/80 hover:bg-purple-500/90 border border-purple-400/40 text-white font-bold text-xs uppercase tracking-wider transition-colors"
+                className={`flex-1 py-3 rounded-xl text-white font-bold text-xs uppercase tracking-wider transition-colors ${
+                  isDark
+                    ? 'bg-purple-600/80 hover:bg-purple-500/90 border border-purple-400/40'
+                    : 'bg-purple-700 hover:bg-purple-800'
+                }`}
               >
                 Restaurar
               </button>

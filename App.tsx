@@ -32,6 +32,7 @@ import {
   UNCATEGORIZED_VIEW,
 } from './services/folderUtils';
 import { ManagementTool, ToastMessage, ToastType } from './types';
+import { useTheme } from './services/themeContext';
 
 const STORAGE_KEY = 'mgmt_hub_tools_v2';
 const DRAG_TOOL_PREFIX = 'fg_tool:';
@@ -46,6 +47,7 @@ const DEFAULT_TOOLS: ManagementTool[] = [
 type PageView = 'home' | 'category';
 
 const App: React.FC = () => {
+  const { isDark } = useTheme();
   const [tools, setTools] = useState<ManagementTool[]>([]);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -651,12 +653,26 @@ const App: React.FC = () => {
         <button
           type="button"
           onClick={handleAddTool}
-          className="group bg-white/[0.04] hover:bg-teal-500/10 rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-center border-dashed border-2 border-white/20 hover:border-teal-400/60 transition-all duration-150 backdrop-blur-md"
+          className={`group rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-center border-dashed border-2 transition-all duration-150 ${
+            isDark
+              ? 'bg-white/[0.04] hover:bg-teal-500/10 border-white/20 hover:border-teal-400/60 backdrop-blur-md'
+              : 'bg-white/80 hover:bg-white border-black/50 hover:border-black shadow-[3px_3px_0px_rgba(0,0,0,0.2)]'
+          }`}
         >
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-teal-500/15 border border-teal-400/40 flex items-center justify-center mb-2 transition-transform group-hover:scale-105 group-hover:bg-teal-500/25">
-            <i className="fa-solid fa-plus text-lg text-teal-300"></i>
+          <div
+            className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center mb-2 transition-transform group-hover:scale-105 ${
+              isDark
+                ? 'bg-teal-500/15 border border-teal-400/40 group-hover:bg-teal-500/25'
+                : 'bg-[#F8C34D] border-2 border-black'
+            }`}
+          >
+            <i className={`fa-solid fa-plus text-lg ${isDark ? 'text-teal-300' : 'text-black'}`}></i>
           </div>
-          <span className="text-slate-200 group-hover:text-white font-black text-[10px] sm:text-xs uppercase tracking-wider text-center px-1">
+          <span
+            className={`font-black text-[10px] sm:text-xs uppercase tracking-wider text-center px-1 ${
+              isDark ? 'text-slate-200 group-hover:text-white' : 'text-black'
+            }`}
+          >
             Nova Ferramenta
           </span>
         </button>
@@ -681,7 +697,11 @@ const App: React.FC = () => {
   const showUncategorizedHomeCard = uncategorizedCount > 0 || folders.length === 0;
 
   return (
-    <div className="min-h-screen flex flex-col text-slate-100">
+    <div
+      className={`min-h-screen mesh-gradient-light flex flex-col ${
+        isDark ? 'text-slate-100' : 'text-black'
+      }`}
+    >
       <Header
         onAdd={handleAddTool}
         onExport={handleExport}
@@ -697,16 +717,32 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={handleGoHome}
-                className="inline-flex items-center gap-2 bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 backdrop-blur-md active:scale-[0.99] transition-all"
+                className={`inline-flex items-center gap-2 font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all ${
+                  isDark
+                    ? 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 border border-white/15 backdrop-blur-md active:scale-[0.99]'
+                    : 'bg-white hover:bg-gray-100 text-black border-2 border-black shadow-[3px_3px_0px_#111111] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none'
+                }`}
               >
-                <i className="fa-solid fa-arrow-left text-teal-300" aria-hidden="true"></i>
+                <i
+                  className={`fa-solid fa-arrow-left ${isDark ? 'text-teal-300' : 'text-black'}`}
+                  aria-hidden="true"
+                ></i>
                 <span>Voltar à página inicial</span>
               </button>
             )}
 
             {pageView === 'home' && !isEditMode && (
-              <span className="inline-flex items-center gap-2 bg-[rgba(13,18,28,0.72)] backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/12 text-xs font-black uppercase tracking-wider text-slate-200">
-                <i className="fa-solid fa-folder-tree text-teal-300" aria-hidden="true"></i>
+              <span
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider ${
+                  isDark
+                    ? 'bg-[rgba(13,18,28,0.72)] backdrop-blur-md border border-white/12 text-slate-200'
+                    : 'bg-white/85 border-2 border-black text-black'
+                }`}
+              >
+                <i
+                  className={`fa-solid fa-folder-tree ${isDark ? 'text-teal-300' : 'text-black'}`}
+                  aria-hidden="true"
+                ></i>
                 <span>
                   {folders.length}{' '}
                   {folders.length === 1 ? 'categoria' : 'categorias'} • {totalCount}{' '}
@@ -720,19 +756,30 @@ const App: React.FC = () => {
             <button
               type="button"
               onClick={handleOpenCreateFolder}
-              className="inline-flex items-center gap-2 bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 backdrop-blur-md active:scale-[0.99] transition-all"
+              className={`inline-flex items-center gap-2 font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all ${
+                isDark
+                  ? 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 border border-white/15 backdrop-blur-md active:scale-[0.99]'
+                  : 'bg-white hover:bg-gray-100 text-black border-2 border-black shadow-[3px_3px_0px_#111111] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none'
+              }`}
             >
-              <i className="fa-solid fa-folder-plus text-purple-300" aria-hidden="true"></i>
+              <i
+                className={`fa-solid fa-folder-plus ${isDark ? 'text-purple-300' : 'text-black'}`}
+                aria-hidden="true"
+              ></i>
               <span>+ Nova pasta</span>
             </button>
 
             <button
               type="button"
               onClick={handleToggleEditMode}
-              className={`inline-flex items-center gap-2 font-black text-xs sm:text-sm uppercase tracking-wider px-5 py-2.5 rounded-xl border active:scale-[0.99] transition-all ${
-                isEditMode
-                  ? 'bg-emerald-500/90 hover:bg-emerald-500 text-slate-950 border-emerald-300/60 shadow-[0_0_20px_rgba(16,185,129,0.28)]'
-                  : 'bg-gradient-to-r from-teal-500/90 to-emerald-500/90 hover:from-teal-400 hover:to-emerald-400 text-slate-950 border-teal-300/50 shadow-[0_0_20px_rgba(20,184,166,0.24)]'
+              className={`inline-flex items-center gap-2 font-black text-xs sm:text-sm uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all ${
+                isDark
+                  ? isEditMode
+                    ? 'bg-emerald-500/90 hover:bg-emerald-500 text-slate-950 border border-emerald-300/60 shadow-[0_0_20px_rgba(16,185,129,0.28)] active:scale-[0.99]'
+                    : 'bg-gradient-to-r from-teal-500/90 to-emerald-500/90 hover:from-teal-400 hover:to-emerald-400 text-slate-950 border border-teal-300/50 shadow-[0_0_20px_rgba(20,184,166,0.24)] active:scale-[0.99]'
+                  : isEditMode
+                    ? 'bg-emerald-500 hover:bg-emerald-600 text-white border-2 border-black shadow-[3px_3px_0px_#111111] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none'
+                    : 'bg-black hover:bg-gray-900 text-white border-2 border-black shadow-[3px_3px_0px_#111111] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none'
               }`}
             >
               <i
@@ -750,17 +797,35 @@ const App: React.FC = () => {
         {isEditMode && (
           <div
             role="status"
-            className="mb-6 brutalist-card-sm rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-teal-400/35"
+            className={`mb-6 rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              isDark
+                ? 'brutalist-card-sm border-teal-400/35'
+                : 'bg-white border-[3px] border-black shadow-[4px_4px_0px_#111111]'
+            }`}
           >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/45 flex items-center justify-center flex-shrink-0 text-teal-300">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                  isDark
+                    ? 'bg-teal-500/20 border border-teal-400/45 text-teal-300'
+                    : 'bg-cyan-400 border-2 border-black text-black'
+                }`}
+              >
                 <i className="fa-solid fa-up-down-left-right text-sm" aria-hidden="true"></i>
               </div>
               <div>
-                <p className="text-sm font-black uppercase tracking-tight text-white">
+                <p
+                  className={`text-sm font-black uppercase tracking-tight ${
+                    isDark ? 'text-white' : 'text-black'
+                  }`}
+                >
                   Modo de edição ativo
                 </p>
-                <p className="text-xs font-semibold text-slate-300 leading-relaxed">
+                <p
+                  className={`text-xs font-semibold leading-relaxed ${
+                    isDark ? 'text-slate-300' : 'text-black/70'
+                  }`}
+                >
                   Arraste categorias para reordená-las ou arraste links até qualquer pasta (a página rola automaticamente nas extremidades). Tudo é salvo automaticamente.
                 </p>
               </div>
@@ -768,7 +833,11 @@ const App: React.FC = () => {
             <button
               type="button"
               onClick={handleToggleEditMode}
-              className="px-4 py-2 rounded-xl bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider border border-emerald-300/50 flex-shrink-0 transition-colors"
+              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex-shrink-0 transition-colors ${
+                isDark
+                  ? 'bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 border border-emerald-300/50'
+                  : 'bg-black hover:bg-gray-900 text-white border-2 border-black'
+              }`}
             >
               Concluir
             </button>
@@ -782,10 +851,18 @@ const App: React.FC = () => {
             <section aria-label="Categorias">
               {isEditMode && (
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-sm font-black uppercase tracking-wider text-white">
+                  <h2
+                    className={`text-sm font-black uppercase tracking-wider ${
+                      isDark ? 'text-white' : 'text-black'
+                    }`}
+                  >
                     Categorias ({folders.length})
                   </h2>
-                  <span className="text-[11px] font-bold text-slate-400">
+                  <span
+                    className={`text-[11px] font-bold ${
+                      isDark ? 'text-slate-400' : 'text-black/70'
+                    }`}
+                  >
                     Arraste para reordenar ou solte links sobre uma pasta
                   </span>
                 </div>
@@ -885,29 +962,55 @@ const App: React.FC = () => {
                           e.stopPropagation();
                           handleDropOnFolder(group.key, e);
                         }}
-                        className={`rounded-2xl p-4 sm:p-5 border transition-all backdrop-blur-md ${
-                          isDropHover
-                            ? 'bg-teal-500/15 border-teal-400/70 ring-2 ring-teal-400/40'
-                            : 'bg-[rgba(13,18,28,0.68)] border-white/12 shadow-[0_8px_28px_rgba(0,0,0,0.4)]'
+                        className={`rounded-2xl p-4 sm:p-5 transition-all ${
+                          isDark
+                            ? isDropHover
+                              ? 'border bg-teal-500/15 border-teal-400/70 ring-2 ring-teal-400/40 backdrop-blur-md'
+                              : 'border bg-[rgba(13,18,28,0.68)] border-white/12 shadow-[0_8px_28px_rgba(0,0,0,0.4)] backdrop-blur-md'
+                            : isDropHover
+                              ? 'border-2 bg-cyan-50 border-cyan-600 ring-2 ring-cyan-400/70'
+                              : 'border-2 bg-white/75 border-black shadow-[4px_4px_0px_#111111]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-white/10">
-                          <div className="inline-flex items-center gap-2 text-sm font-black text-white uppercase tracking-tight">
+                        <div
+                          className={`flex items-center justify-between gap-2 mb-4 pb-2 ${
+                            isDark ? 'border-b border-white/10' : 'border-b-2 border-black/15'
+                          }`}
+                        >
+                          <div
+                            className={`inline-flex items-center gap-2 text-sm font-black uppercase tracking-tight ${
+                              isDark ? 'text-white' : 'text-black'
+                            }`}
+                          >
                             <i
                               className={`fa-solid ${
                                 group.isUncategorized
-                                  ? 'fa-inbox text-slate-400'
-                                  : 'fa-folder-open text-teal-300'
+                                  ? isDark
+                                    ? 'fa-inbox text-slate-400'
+                                    : 'fa-inbox text-black/60'
+                                  : isDark
+                                    ? 'fa-folder-open text-teal-300'
+                                    : 'fa-folder-open text-black'
                               }`}
                               aria-hidden="true"
                             />
                             <span>{group.label}</span>
-                            <span className="text-[11px] font-mono font-bold text-teal-200 bg-teal-500/15 border border-teal-400/35 px-2 py-0.5 rounded-md">
+                            <span
+                              className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                                isDark
+                                  ? 'text-teal-200 bg-teal-500/15 border-teal-400/35'
+                                  : 'text-black bg-[#F8C34D] border-black/40'
+                              }`}
+                            >
                               {group.tools.length}
                             </span>
                           </div>
                           {isDropHover && (
-                            <span className="text-[11px] font-black uppercase text-teal-300">
+                            <span
+                              className={`text-[11px] font-black uppercase ${
+                                isDark ? 'text-teal-300' : 'text-cyan-800'
+                              }`}
+                            >
                               Soltar aqui
                             </span>
                           )}
@@ -916,7 +1019,13 @@ const App: React.FC = () => {
                         {group.tools.length > 0 ? (
                           renderToolGrid(group.tools, false)
                         ) : (
-                          <div className="rounded-xl border border-dashed border-white/20 bg-white/[0.03] px-4 py-6 text-center text-xs font-bold text-slate-400">
+                          <div
+                            className={`rounded-xl border border-dashed px-4 py-6 text-center text-xs font-bold ${
+                              isDark
+                                ? 'border-white/20 bg-white/[0.03] text-slate-400'
+                                : 'border-2 border-black/25 bg-white/70 text-black/55'
+                            }`}
+                          >
                             Arraste um link para cá para colocá-lo em "{group.label}".
                           </div>
                         )}
@@ -934,7 +1043,13 @@ const App: React.FC = () => {
           <div className="space-y-6">
             <div className="brutalist-card-sm rounded-2xl px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-teal-500/15 border border-teal-400/35 flex items-center justify-center flex-shrink-0 text-teal-300">
+                <div
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                    isDark
+                      ? 'bg-teal-500/15 border border-teal-400/35 text-teal-300'
+                      : 'bg-[#F8C34D] border-2 border-black text-black'
+                  }`}
+                >
                   <i
                     className={`fa-solid ${
                       activeView === ALL_TOOLS_VIEW
@@ -947,10 +1062,18 @@ const App: React.FC = () => {
                   ></i>
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight truncate">
+                  <h2
+                    className={`text-xl sm:text-2xl font-black uppercase tracking-tight truncate ${
+                      isDark ? 'text-white' : 'text-black'
+                    }`}
+                  >
                     {currentCategoryTitle}
                   </h2>
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <p
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      isDark ? 'text-slate-400' : 'text-black/60'
+                    }`}
+                  >
                     {filteredTools.length}{' '}
                     {filteredTools.length === 1 ? 'link' : 'links'}
                   </p>
@@ -962,7 +1085,11 @@ const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenRenameFolder(activeView)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-teal-500/20 hover:border-teal-400/40 hover:text-teal-200 border border-white/15 text-xs font-black uppercase tracking-wider text-slate-200 transition-colors"
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${
+                      isDark
+                        ? 'bg-white/[0.06] hover:bg-teal-500/20 hover:border-teal-400/40 hover:text-teal-200 border border-white/15 text-slate-200'
+                        : 'bg-gray-100 hover:bg-[#F8C34D] border-2 border-black text-black'
+                    }`}
                   >
                     <i className="fa-solid fa-pen text-[11px]" aria-hidden="true"></i>
                     <span>Renomear</span>
@@ -970,7 +1097,11 @@ const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setFolderToDelete(activeView)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-red-500/20 hover:border-red-400/40 hover:text-red-200 border border-white/15 text-xs font-black uppercase tracking-wider text-slate-200 transition-colors"
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${
+                      isDark
+                        ? 'bg-white/[0.06] hover:bg-red-500/20 hover:border-red-400/40 hover:text-red-200 border border-white/15 text-slate-200'
+                        : 'bg-gray-100 hover:bg-red-500 hover:text-white border-2 border-black text-black'
+                    }`}
                   >
                     <i className="fa-solid fa-trash text-[11px]" aria-hidden="true"></i>
                     <span>Excluir pasta</span>
@@ -1018,26 +1149,46 @@ const App: React.FC = () => {
                       }}
                       className={`rounded-2xl transition-all ${
                         isDropHover
-                          ? 'bg-teal-500/15 ring-2 ring-teal-400/60 p-4 -m-2'
+                          ? isDark
+                            ? 'bg-teal-500/15 ring-2 ring-teal-400/60 p-4 -m-2'
+                            : 'bg-cyan-50/90 ring-2 ring-cyan-500 p-4 -m-2'
                           : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-white/12">
+                      <div
+                        className={`flex items-center justify-between gap-2 mb-3 pb-2 ${
+                          isDark ? 'border-b border-white/12' : 'border-b-2 border-black/25'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => setActiveView(group.key)}
-                          className="inline-flex items-center gap-2 text-sm sm:text-base font-black text-white uppercase tracking-tight hover:text-teal-300 transition-colors"
+                          className={`inline-flex items-center gap-2 text-sm sm:text-base font-black uppercase tracking-tight transition-colors ${
+                            isDark
+                              ? 'text-white hover:text-teal-300'
+                              : 'text-black hover:underline'
+                          }`}
                         >
                           <i
                             className={`fa-solid ${
                               group.isUncategorized
-                                ? 'fa-inbox text-slate-400'
-                                : 'fa-folder-open text-teal-300'
+                                ? isDark
+                                  ? 'fa-inbox text-slate-400'
+                                  : 'fa-inbox'
+                                : isDark
+                                  ? 'fa-folder-open text-teal-300'
+                                  : 'fa-folder-open'
                             }`}
                             aria-hidden="true"
                           />
                           <span>{group.label}</span>
-                          <span className="text-[11px] font-mono font-bold text-slate-200 bg-white/10 border border-white/15 px-2 py-0.5 rounded-md">
+                          <span
+                            className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                              isDark
+                                ? 'text-slate-200 bg-white/10 border-white/15'
+                                : 'text-black bg-white border-black/40'
+                            }`}
+                          >
                             {group.tools.length}
                           </span>
                         </button>
@@ -1046,7 +1197,13 @@ const App: React.FC = () => {
                       {group.tools.length > 0 ? (
                         renderToolGrid(group.tools, false)
                       ) : (
-                        <div className="rounded-2xl border border-dashed border-white/20 bg-white/[0.03] px-4 py-6 text-center text-xs font-bold text-slate-400">
+                        <div
+                          className={`rounded-2xl border border-dashed px-4 py-6 text-center text-xs font-bold ${
+                            isDark
+                              ? 'border-white/20 bg-white/[0.03] text-slate-400'
+                              : 'border-2 border-black/30 bg-white/70 text-black/60'
+                          }`}
+                        >
                           Pasta vazia — {isEditMode ? 'arraste um link para cá.' : 'ative "Editar organização" para mover links.'}
                         </div>
                       )}
@@ -1061,13 +1218,22 @@ const App: React.FC = () => {
             ) : (
               <div className="space-y-5">
                 <div className="brutalist-card-sm rounded-2xl px-6 py-10 text-center">
-                  <i className="fa-solid fa-folder-open text-2xl text-slate-500 mb-2" aria-hidden="true" />
-                  <p className="text-sm font-black text-white">
+                  <i
+                    className={`fa-solid fa-folder-open text-2xl mb-2 ${
+                      isDark ? 'text-slate-500' : 'text-black/40'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <p className={`text-sm font-black ${isDark ? 'text-white' : 'text-black'}`}>
                     {activeView === UNCATEGORIZED_VIEW
                       ? 'Nenhum link sem categoria.'
                       : `A pasta "${activeView}" ainda está vazia.`}
                   </p>
-                  <p className="text-xs font-semibold text-slate-400 mt-1">
+                  <p
+                    className={`text-xs font-semibold mt-1 ${
+                      isDark ? 'text-slate-400' : 'text-black/60'
+                    }`}
+                  >
                     {activeView === UNCATEGORIZED_VIEW
                       ? 'Todos os seus links já estão organizados em pastas.'
                       : 'Adicione uma nova ferramenta abaixo ou ative "Editar organização" para mover links existentes.'}
@@ -1139,7 +1305,13 @@ const App: React.FC = () => {
 
       <ToastContainer toasts={toasts} />
 
-      <footer className="mt-12 py-6 bg-black/40 backdrop-blur-md border-t border-white/10 text-center text-slate-400 font-black text-xs uppercase tracking-widest">
+      <footer
+        className={`mt-12 py-6 text-center font-black text-xs uppercase tracking-widest ${
+          isDark
+            ? 'bg-black/40 backdrop-blur-md border-t border-white/10 text-slate-400'
+            : 'bg-white/80 border-t-2 border-black text-black'
+        }`}
+      >
         Ferramentas de Gestão © 2025
       </footer>
     </div>
