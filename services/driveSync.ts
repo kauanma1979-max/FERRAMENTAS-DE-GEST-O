@@ -86,8 +86,13 @@ export const stripSensitiveKeys = (value: unknown): unknown => {
 export const sanitizeToolsForBackup = (tools: ManagementTool[]): ManagementTool[] => {
   return tools.map((tool) => {
     const cleaned = stripSensitiveKeys(tool) as Record<string, unknown>;
+    const normalizedCategory =
+      typeof cleaned.category === 'string' && cleaned.category.trim()
+        ? cleaned.category.trim()
+        : undefined;
+    const { category: _ignoredCategory, ...rest } = cleaned;
     return {
-      ...cleaned,
+      ...rest,
       id: String(cleaned.id || ''),
       name: String(cleaned.name || ''),
       url: String(cleaned.url || ''),
@@ -96,6 +101,7 @@ export const sanitizeToolsForBackup = (tools: ManagementTool[]): ManagementTool[
       ...(typeof cleaned.image === 'string' && cleaned.image
         ? { image: cleaned.image }
         : {}),
+      ...(normalizedCategory ? { category: normalizedCategory } : {}),
     } as ManagementTool;
   });
 };

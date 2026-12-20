@@ -6,9 +6,17 @@ interface ToolCardProps {
   tool: ManagementTool;
   onEdit: () => void;
   onDelete: () => void;
+  onMove: () => void;
+  isDropTarget?: boolean;
 }
 
-const ToolCard: React.FC<ToolCardProps> = ({ tool, onEdit, onDelete }) => {
+const ToolCard: React.FC<ToolCardProps> = ({
+  tool,
+  onEdit,
+  onDelete,
+  onMove,
+  isDropTarget = false,
+}) => {
   const handleClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('.action-btn')) return;
     window.open(tool.url, '_blank');
@@ -17,21 +25,36 @@ const ToolCard: React.FC<ToolCardProps> = ({ tool, onEdit, onDelete }) => {
   return (
     <div 
       onClick={handleClick}
-      className="group relative fade-in glass-effect rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-between cursor-pointer shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden border border-black/10"
+      className={`group relative fade-in glass-effect rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-between cursor-pointer shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden border ${
+        isDropTarget ? 'border-cyan-500 ring-2 ring-cyan-400/60' : 'border-black/10'
+      }`}
     >
       {/* Action Buttons */}
-      <div className="absolute top-2 right-2 flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
+      <div className="absolute top-2 right-2 flex space-x-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200 z-10">
         <button 
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onMove(); }}
+          className="action-btn w-7 h-7 rounded-lg bg-black/10 hover:bg-black/20 text-black flex items-center justify-center transition-colors"
+          title="Mover para pasta"
+          aria-label={`Mover ${tool.name} para pasta`}
+        >
+          <i className="fa-solid fa-folder-open text-[11px]"></i>
+        </button>
+        <button 
+          type="button"
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
           className="action-btn w-7 h-7 rounded-lg bg-black/10 hover:bg-black/20 text-black flex items-center justify-center transition-colors"
           title="Editar"
+          aria-label={`Editar ${tool.name}`}
         >
           <i className="fa-solid fa-pen-to-square text-xs"></i>
         </button>
         <button 
+          type="button"
           onClick={(e) => { e.stopPropagation(); onDelete(); }}
           className="action-btn w-7 h-7 rounded-lg bg-black/10 hover:bg-red-500 hover:text-white text-black flex items-center justify-center transition-colors"
           title="Excluir"
+          aria-label={`Excluir ${tool.name}`}
         >
           <i className="fa-solid fa-trash text-xs"></i>
         </button>

@@ -2,35 +2,57 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ManagementTool } from '../types';
 
+import { normalizeCategoryName } from '../services/folderUtils';
+
+const NEW_FOLDER_OPTION = '__NEW_FOLDER__';
+
 interface EditModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (tool: Partial<ManagementTool>) => void;
   initialData: ManagementTool | null;
+  existingFolders?: string[];
+  defaultCategory?: string;
 }
 
-const EditModal: React.FC<EditModalProps> = ({ isOpen, onClose, onSave, initialData }) => {
+const EditModal: React.FC<EditModalProps> = ({
+  isOpen,
+  onClose,
+  onSave,
+  initialData,
+  existingFolders = [],
+  defaultCategory = '',
+}) => {
   const [formData, setFormData] = useState<Partial<ManagementTool>>({
     name: '',
     url: '',
     image: '',
     color: '#00f2ff',
+    category: '',
   });
+  const [isCreatingNewFolder, setIsCreatingNewFolder] = useState(false);
+  const [newFolderInput, setNewFolderInput] = useState('');
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setIsCreatingNewFolder(false);
+    setNewFolderInput('');
     if (initialData) {
-      setFormData(initialData);
+      setFormData({
+        ...initialData,
+        category: normalizeCategoryName(initialData.category),
+      });
     } else {
       setFormData({
         name: '',
         url: '',
         image: '',
         color: '#00f2ff',
+        category: normalizeCategoryName(defaultCategory),
       });
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, defaultCategory]);
 
   if (!isOpen) return null;
 
@@ -47,8 +69,18 @@ const EditModal: React.FC<EditModalProps> = ({ isOpen, onClose, onSave, initialD
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(formData);
+    const resolvedCategory = isCreatingNewFolder
+      ? normalizeCategoryName(newFolderInput)
+      : normalizeCategoryName(formData.category);
+    onSave({
+      ...formData,
+      category: resolvedCategory || undefined,
+    });
   };
+
+  const selectedFolderValue = isCreatingNewFolder
+    ? NEW_FOLDER_OPTION
+    : formData.category || '';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -57,19 +89,19 @@ const EditModal: React.FC<EditModalProps> = ({ isOpen, onClose, onSave, initialD
         onClick={onClose}
       ></div>
       
-      <div className="relative glass-effect bg-white w-full max-w-xl rounded-[3rem] p-12 shadow-[0_50px_100px_rgba(0,0,0,0.2)] border border-black/5 fade-in overflow-hidden">
+      <div className="relative glass-effect bg-white w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-[2.5rem] sm:rounded-[3rem] p-7 sm:p-10 shadow-[0_50px_100px_rgba(0,0,0,0.2)] border border-black/5 fade-in">
         <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-cyan-400 via-purple-600 to-black"></div>
         
-        <div className="flex justify-between items-center mb-10">
-          <h2 className="text-3xl font-black text-black uppercase tracking-tighter italic">
+        <div className="flex justify-between items-center mb-7">
+          <h2 className="text-2xl sm:text-3xl font-black text-black uppercase tracking-tighter italic">
             {initialData ? 'Editar Link' : 'Nova Ferramenta'}
           </h2>
-          <button onClick={onClose} className="w-10 h-10 rounded-full bg-black/5 flex items-center justify-center text-black/40 hover:text-black transition-all">
+          <button type="button" onClick={onClose} className="w-10 h-10 rounded-full bg-black/5 flex items-center justify-center text-black/40 hover:text-black transition-all">
             <i className="fa-solid fa-xmark text-xl"></i>
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-8">
+        <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
             <label className="text-sm font-black text-black uppercase ml-1 tracking-widest">Nome do App</label>
             <input
@@ -92,6 +124,49 @@ const EditModal: React.FC<EditModalProps> = ({ isOpen, onClose, onSave, initialD
               value={formData.url}
               onChange={(e) => setFormData({ ...formData, url: e.target.value })}
             />
+          </div>
+
+          <div className="space-y-2">
+            <label
+              htmlFor="tool-folder-select"
+              className="text-sm font-black text-black uppercase ml-1 tracking-widest"
+            >
+              Pasta / Categoria <span className="text-black/35 font-semibold normal-case tracking-normal">(opcional)</span>
+            </label>
+            <select
+              id="tool-folder-select"
+              value={selectedFolderValue}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value === NEW_FOLDER_OPTION) {
+                  setIsCreatingNewFolder(true);
+                  setNewFolderInput('');
+                } else {
+                  setIsCreatingNewFolder(false);
+                  setFormData({ ...formData, category: value });
+                }
+              }}
+              className="w-full bg-gray-50 border-2 border-transparent rounded-2xl px-5 py-3.5 text-black font-bold focus:outline-none focus:border-cyan-400 focus:bg-white transition-all shadow-inner"
+            >
+              <option value="">Sem categoria</option>
+              {existingFolders.map((folder) => (
+                <option key={folder.toLowerCase()} value={folder}>
+                  {folder}
+                </option>
+              ))}
+              <option value={NEW_FOLDER_OPTION}>+ Criar nova pasta...</option>
+            </select>
+            {isCreatingNewFolder && (
+              <input
+                type="text"
+                maxLength={60}
+                autoFocus
+                placeholder="Nome da nova pasta..."
+                value={newFolderInput}
+                onChange={(e) => setNewFolderInput(e.target.value)}
+                className="w-full bg-gray-50 border-2 border-cyan-300 rounded-2xl px-5 py-3 text-black font-bold focus:outline-none focus:border-cyan-500 focus:bg-white transition-all"
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

@@ -6,6 +6,7 @@ export interface ManagementTool {
   icon: string;
   image?: string; // Base64 string for uploaded images
   color: string;
+  category?: string; // Optional folder/category name for organization
 }
 
 export type ToastType = 'success' | 'error' | 'info';
