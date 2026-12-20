@@ -1,7 +1,7 @@
-
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Header from './components/Header';
 import ToolCard from './components/ToolCard';
+import CategoryCard from './components/CategoryCard';
 import EditModal from './components/EditModal';
 import ConfirmModal from './components/ConfirmModal';
 import ToastContainer from './components/ToastContainer';
@@ -11,6 +11,10 @@ import FolderModal from './components/FolderModal';
 import MoveToolModal from './components/MoveToolModal';
 import { parseBackupJsonContent } from './services/driveSync';
 import { safeSavePrimaryToolsToLocalStorage } from './services/localBackupStorage';
+import {
+  createDragAutoScrollController,
+  DragAutoScrollController,
+} from './services/dragAutoScroll';
 import {
   ALL_TOOLS_VIEW,
   applyToolCategory,
@@ -23,18 +27,23 @@ import {
   moveToolToFolder,
   normalizeCategoryName,
   renameFolderInTools,
+  reorderFoldersByName,
   reorderToolsById,
   UNCATEGORIZED_VIEW,
 } from './services/folderUtils';
 import { ManagementTool, ToastMessage, ToastType } from './types';
 
 const STORAGE_KEY = 'mgmt_hub_tools_v2';
+const DRAG_TOOL_PREFIX = 'fg_tool:';
+const DRAG_FOLDER_PREFIX = 'fg_folder:';
 
 const DEFAULT_TOOLS: ManagementTool[] = [
   { id: '1', name: 'Notion', url: 'https://notion.so', icon: 'fa-brands fa-notion', color: '#000000' },
   { id: '2', name: 'Trello', url: 'https://trello.com', icon: 'fa-brands fa-trello', color: '#0079bf' },
   { id: '3', name: 'Slack', url: 'https://slack.com', icon: 'fa-brands fa-slack', color: '#7e22ce' },
 ];
+
+type PageView = 'home' | 'category';
 
 const App: React.FC = () => {
   const [tools, setTools] = useState<ManagementTool[]>([]);
@@ -43,15 +52,22 @@ const App: React.FC = () => {
   const [editingTool, setEditingTool] = useState<ManagementTool | null>(null);
   const [toolToDelete, setToolToDelete] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [draggedToolId, setDraggedToolId] = useState<string | null>(null);
-  const [dragOverToolId, setDragOverToolId] = useState<string | null>(null);
-  const [dragOverFolderTarget, setDragOverFolderTarget] = useState<string | null>(null);
   const [isToolsLoaded, setIsToolsLoaded] = useState(false);
   const [hasSavedLocalData, setHasSavedLocalData] = useState(false);
   const [localMutationVersion, setLocalMutationVersion] = useState(0);
 
-  // Organização por pastas (derivadas de tool.category + pastas vazias criadas apenas na sessão)
+  // Navegação e modo de organização
+  const [pageView, setPageView] = useState<PageView>('home');
   const [activeView, setActiveView] = useState<string>(ALL_TOOLS_VIEW);
+  const [isEditMode, setIsEditMode] = useState(false);
+
+  // Estado de Drag & Drop (IDs permanentes + categorias)
+  const [draggedToolId, setDraggedToolId] = useState<string | null>(null);
+  const [draggedFolderName, setDraggedFolderName] = useState<string | null>(null);
+  const [dragOverToolId, setDragOverToolId] = useState<string | null>(null);
+  const [dragOverFolderTarget, setDragOverFolderTarget] = useState<string | null>(null);
+
+  // Pastas vazias criadas apenas na sessão (não exigem nova chave no localStorage)
   const [sessionEmptyFolders, setSessionEmptyFolders] = useState<string[]>([]);
   const [folderModalState, setFolderModalState] = useState<{
     isOpen: boolean;
@@ -60,6 +76,23 @@ const App: React.FC = () => {
   }>({ isOpen: false, mode: 'create' });
   const [folderToDelete, setFolderToDelete] = useState<string | null>(null);
   const [toolToMove, setToolToMove] = useState<ManagementTool | null>(null);
+
+  // Controlador único de rolagem automática nas extremidades durante arraste
+  const autoScrollRef = useRef<DragAutoScrollController | null>(null);
+  if (!autoScrollRef.current) {
+    autoScrollRef.current = createDragAutoScrollController({
+      edgeThresholdPx: 96,
+      maxSpeedPxPerFrame: 22,
+      minSpeedPxPerFrame: 4,
+    });
+  }
+
+  useEffect(() => {
+    const controller = autoScrollRef.current;
+    return () => {
+      controller?.stop();
+    };
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -137,10 +170,41 @@ const App: React.FC = () => {
   }, [tools, sessionEmptyFolders]);
 
   const clearDragState = useCallback(() => {
+    autoScrollRef.current?.stop();
     setDraggedToolId(null);
+    setDraggedFolderName(null);
     setDragOverToolId(null);
     setDragOverFolderTarget(null);
   }, []);
+
+  const handleGoHome = useCallback(() => {
+    clearDragState();
+    setPageView('home');
+    setActiveView(ALL_TOOLS_VIEW);
+  }, [clearDragState]);
+
+  const handleOpenCategory = useCallback(
+    (view: string) => {
+      clearDragState();
+      setActiveView(view);
+      setPageView('category');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [clearDragState]
+  );
+
+  const handleToggleEditMode = useCallback(() => {
+    clearDragState();
+    setIsEditMode((prev) => {
+      const next = !prev;
+      if (next) {
+        addToast('Modo de edição ativo: arraste categorias ou links para organizar.', 'info');
+      } else {
+        addToast('Organização concluída e salva automaticamente.', 'success');
+      }
+      return next;
+    });
+  }, [clearDragState, addToast]);
 
   const handleAddTool = () => {
     setEditingTool(null);
@@ -208,9 +272,37 @@ const App: React.FC = () => {
       setTools(res.tools);
       setHasSavedLocalData(true);
       setLocalMutationVersion((v) => v + 1);
-      addToast(`Cartão movido para "${movedLabel}".`, 'success');
+      addToast(`Link movido para "${movedLabel}".`, 'success');
     },
     [tools, addToast]
+  );
+
+  const handleReorderFolders = useCallback(
+    (sourceFolder: string, targetFolder: string) => {
+      const res = reorderFoldersByName(
+        tools,
+        sourceFolder,
+        targetFolder,
+        sessionEmptyFolders
+      );
+      if (!res.changed) return;
+      setTools(res.tools);
+      setSessionEmptyFolders(res.sessionEmptyFolders);
+      setHasSavedLocalData(true);
+      setLocalMutationVersion((v) => v + 1);
+      addToast(`Ordem das categorias atualizada.`, 'success');
+    },
+    [tools, sessionEmptyFolders, addToast]
+  );
+
+  const handleMoveFolderByOffset = useCallback(
+    (folderName: string, direction: 'prev' | 'next') => {
+      const idx = folderNames.findIndex((n) => folderNamesEqual(n, folderName));
+      const targetIdx = direction === 'prev' ? idx - 1 : idx + 1;
+      if (idx === -1 || targetIdx < 0 || targetIdx >= folderNames.length) return;
+      handleReorderFolders(folderName, folderNames[targetIdx]);
+    },
+    [folderNames, handleReorderFolders]
   );
 
   const handleOpenCreateFolder = () => {
@@ -226,10 +318,9 @@ const App: React.FC = () => {
       setSessionEmptyFolders((prev) =>
         prev.some((f) => folderNamesEqual(f, submittedName)) ? prev : [...prev, submittedName]
       );
-      setActiveView(submittedName);
       setFolderModalState({ isOpen: false, mode: 'create' });
       addToast(
-        `Pasta "${submittedName}" pronta! Arraste um cartão para ela.`,
+        `Pasta "${submittedName}" criada! Arraste um link para ela para salvá-la permanentemente.`,
         'info'
       );
       return;
@@ -275,7 +366,7 @@ const App: React.FC = () => {
     setFolderToDelete(null);
     addToast(
       res.reclassifiedCount > 0
-        ? `Pasta excluída. ${res.reclassifiedCount} cartão(ões) movido(s) para "Sem categoria".`
+        ? `Pasta excluída. ${res.reclassifiedCount} link(s) movido(s) para "Sem categoria".`
         : 'Pasta vazia removida.',
       'info'
     );
@@ -357,20 +448,46 @@ const App: React.FC = () => {
     [addToast, activeView]
   );
 
-  // Drag & Drop baseado em IDs permanentes (nunca índices de posição)
+  // Leitura segura do payload de drag (distingue categoria vs link)
+  const parseDragPayload = (
+    e: React.DragEvent
+  ): { kind: 'tool' | 'folder' | 'none'; id: string } => {
+    const raw = e.dataTransfer?.getData('text/plain') || '';
+    if (raw.startsWith(DRAG_TOOL_PREFIX)) {
+      return { kind: 'tool', id: raw.slice(DRAG_TOOL_PREFIX.length) };
+    }
+    if (raw.startsWith(DRAG_FOLDER_PREFIX)) {
+      return { kind: 'folder', id: raw.slice(DRAG_FOLDER_PREFIX.length) };
+    }
+    if (draggedToolId) return { kind: 'tool', id: draggedToolId };
+    if (draggedFolderName) return { kind: 'folder', id: draggedFolderName };
+    if (raw) return { kind: 'tool', id: raw };
+    return { kind: 'none', id: '' };
+  };
+
+  // Drag de Cartões (somente ativo em Modo de Edição)
   const handleCardDragStart = (e: React.DragEvent, toolId: string) => {
+    if (!isEditMode) {
+      e.preventDefault();
+      return;
+    }
+    setDraggedFolderName(null);
     setDraggedToolId(toolId);
     e.dataTransfer.effectAllowed = 'move';
     try {
-      e.dataTransfer.setData('text/plain', toolId);
+      e.dataTransfer.setData('text/plain', `${DRAG_TOOL_PREFIX}${toolId}`);
     } catch {
-      // Fallback mantido pelo estado draggedToolId
+      // Mantido pelo estado draggedToolId
     }
+    autoScrollRef.current?.start();
+    autoScrollRef.current?.updatePointer(e.clientY);
   };
 
   const handleCardDragOver = (e: React.DragEvent, targetToolId: string) => {
+    if (!isEditMode) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
+    autoScrollRef.current?.updatePointer(e.clientY);
     if (draggedToolId && draggedToolId !== targetToolId && dragOverToolId !== targetToolId) {
       setDragOverToolId(targetToolId);
     }
@@ -387,14 +504,15 @@ const App: React.FC = () => {
   const handleCardDrop = (e: React.DragEvent, targetToolId: string) => {
     e.preventDefault();
     e.stopPropagation();
-    const sourceId = e.dataTransfer.getData('text/plain') || draggedToolId;
-    if (!sourceId || sourceId === targetToolId) {
+    const payload = parseDragPayload(e);
+    if (payload.kind !== 'tool' || !payload.id || payload.id === targetToolId) {
       clearDragState();
       return;
     }
 
-    const res = reorderToolsById(tools, sourceId, targetToolId, {
-      syncCategoryWithTarget: activeView === ALL_TOOLS_VIEW,
+    const syncCat = pageView === 'home' || activeView === ALL_TOOLS_VIEW;
+    const res = reorderToolsById(tools, payload.id, targetToolId, {
+      syncCategoryWithTarget: syncCat,
     });
     if (res.changed) {
       setTools(res.tools);
@@ -405,23 +523,83 @@ const App: React.FC = () => {
           res.movedCategory === UNCATEGORIZED_VIEW
             ? 'Sem categoria'
             : res.movedCategory;
-        addToast(`Cartão movido para "${destLabel}".`, 'success');
+        addToast(`Link movido para "${destLabel}".`, 'success');
       }
     }
     clearDragState();
   };
 
+  // Drag de Categorias (somente ativo em Modo de Edição)
+  const handleCategoryDragStart = (e: React.DragEvent, folderName: string) => {
+    if (!isEditMode) {
+      e.preventDefault();
+      return;
+    }
+    setDraggedToolId(null);
+    setDraggedFolderName(folderName);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', `${DRAG_FOLDER_PREFIX}${folderName}`);
+    } catch {
+      // Mantido pelo estado draggedFolderName
+    }
+    autoScrollRef.current?.start();
+    autoScrollRef.current?.updatePointer(e.clientY);
+  };
+
+  const handleCategoryCardDragOver = (e: React.DragEvent, targetFolder: string) => {
+    if (!isEditMode) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    autoScrollRef.current?.updatePointer(e.clientY);
+    if (dragOverFolderTarget !== targetFolder) {
+      setDragOverFolderTarget(targetFolder);
+    }
+  };
+
+  const handleCategoryCardDragLeave = (e: React.DragEvent, targetFolder: string) => {
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) return;
+    if (dragOverFolderTarget === targetFolder) {
+      setDragOverFolderTarget(null);
+    }
+  };
+
+  const handleCategoryCardDrop = (e: React.DragEvent, targetFolder: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const payload = parseDragPayload(e);
+    if (payload.kind === 'tool' && payload.id) {
+      handleMoveToolToFolder(payload.id, targetFolder);
+    } else if (
+      payload.kind === 'folder' &&
+      payload.id &&
+      targetFolder !== UNCATEGORIZED_VIEW
+    ) {
+      handleReorderFolders(payload.id, targetFolder);
+    }
+    clearDragState();
+  };
+
   const handleDropOnFolder = (targetFolder: string, e: React.DragEvent) => {
-    const sourceId = e.dataTransfer.getData('text/plain') || draggedToolId;
-    if (sourceId) {
-      handleMoveToolToFolder(sourceId, targetFolder);
+    const payload = parseDragPayload(e);
+    if (payload.kind === 'tool' && payload.id) {
+      handleMoveToolToFolder(payload.id, targetFolder);
+    } else if (
+      payload.kind === 'folder' &&
+      payload.id &&
+      targetFolder !== UNCATEGORIZED_VIEW
+    ) {
+      handleReorderFolders(payload.id, targetFolder);
     }
     clearDragState();
   };
 
   const handleGroupHeaderDragOver = (e: React.DragEvent, targetFolder: string) => {
+    if (!isEditMode) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
+    autoScrollRef.current?.updatePointer(e.clientY);
     if (dragOverFolderTarget !== targetFolder) {
       setDragOverFolderTarget(targetFolder);
     }
@@ -440,7 +618,7 @@ const App: React.FC = () => {
       {list.map((tool) => (
         <div
           key={tool.id}
-          draggable
+          draggable={isEditMode}
           onDragStart={(e) => handleCardDragStart(e, tool.id)}
           onDragOver={(e) => handleCardDragOver(e, tool.id)}
           onDragLeave={(e) => handleCardDragLeave(e, tool.id)}
@@ -448,29 +626,37 @@ const App: React.FC = () => {
           onDragEnd={clearDragState}
           className={`${
             draggedToolId === tool.id
-              ? 'opacity-40 scale-95 ring-2 ring-cyan-500 rounded-2xl'
+              ? 'opacity-40 scale-95 rounded-2xl'
               : 'opacity-100'
-          } transition-all duration-200 w-full`}
+          } transition-all duration-150 w-full`}
         >
           <ToolCard
             tool={tool}
             onEdit={() => handleEditTool(tool)}
             onDelete={() => handleDeleteClick(tool.id)}
             onMove={() => setToolToMove(tool)}
-            isDropTarget={draggedToolId !== null && dragOverToolId === tool.id && draggedToolId !== tool.id}
+            isEditMode={isEditMode}
+            isDragging={draggedToolId === tool.id}
+            isDropTarget={
+              isEditMode &&
+              draggedToolId !== null &&
+              dragOverToolId === tool.id &&
+              draggedToolId !== tool.id
+            }
           />
         </div>
       ))}
 
       {showAddButton && (
         <button
+          type="button"
           onClick={handleAddTool}
-          className="group glass-effect rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-center border-dashed border-2 border-black/15 hover:border-black/30 hover:bg-black/5 transition-all duration-200 shadow-sm"
+          className="group bg-white/[0.04] hover:bg-teal-500/10 rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-center border-dashed border-2 border-white/20 hover:border-teal-400/60 transition-all duration-150 backdrop-blur-md"
         >
-          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/5 flex items-center justify-center mb-2 group-hover:bg-black/10 transition-colors">
-            <i className="fa-solid fa-plus text-xl text-black/50"></i>
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-teal-500/15 border border-teal-400/40 flex items-center justify-center mb-2 transition-transform group-hover:scale-105 group-hover:bg-teal-500/25">
+            <i className="fa-solid fa-plus text-lg text-teal-300"></i>
           </div>
-          <span className="text-black/50 font-bold text-[10px] sm:text-xs uppercase tracking-wider text-center px-1">
+          <span className="text-slate-200 group-hover:text-white font-black text-[10px] sm:text-xs uppercase tracking-wider text-center px-1">
             Nova Ferramenta
           </span>
         </button>
@@ -478,120 +664,418 @@ const App: React.FC = () => {
     </div>
   );
 
-  const hasAnyFolder = folders.length > 0;
   const defaultCategoryForNewTool =
-    activeView !== ALL_TOOLS_VIEW && activeView !== UNCATEGORIZED_VIEW
+    pageView === 'category' &&
+    activeView !== ALL_TOOLS_VIEW &&
+    activeView !== UNCATEGORIZED_VIEW
       ? activeView
       : '';
 
+  const currentCategoryTitle =
+    activeView === ALL_TOOLS_VIEW
+      ? 'Todas as ferramentas'
+      : activeView === UNCATEGORIZED_VIEW
+        ? 'Sem categoria'
+        : activeView;
+
+  const showUncategorizedHomeCard = uncategorizedCount > 0 || folders.length === 0;
+
   return (
-    <div className="min-h-screen mesh-gradient-light pb-20">
-      <Header 
-        onAdd={handleAddTool} 
+    <div className="min-h-screen flex flex-col text-slate-100">
+      <Header
+        onAdd={handleAddTool}
         onExport={handleExport}
         onImport={handleImport}
+        onGoHome={handleGoHome}
       />
 
-      <main className="container mx-auto px-4 py-8 sm:py-12">
-        <FolderBar
-          folders={folders}
-          totalCount={totalCount}
-          uncategorizedCount={uncategorizedCount}
-          activeView={activeView}
-          draggedToolId={draggedToolId}
-          dragOverTarget={dragOverFolderTarget}
-          onSelectView={setActiveView}
-          onNewFolder={handleOpenCreateFolder}
-          onRenameFolder={handleOpenRenameFolder}
-          onDeleteFolder={(name) => setFolderToDelete(name)}
-          onDragOverFolder={setDragOverFolderTarget}
-          onDropOnFolder={handleDropOnFolder}
-        />
-
-        {activeView === ALL_TOOLS_VIEW && hasAnyFolder ? (
-          <div className="space-y-8">
-            {folderGroups.map((group) => {
-              const isDropHover =
-                draggedToolId !== null && dragOverFolderTarget === group.key;
-              return (
-                <section
-                  key={group.key}
-                  aria-label={`Pasta ${group.label}`}
-                  onDragOver={(e) => handleGroupHeaderDragOver(e, group.key)}
-                  onDragLeave={(e) => handleGroupHeaderDragLeave(e, group.key)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleDropOnFolder(group.key, e);
-                  }}
-                  className={`rounded-2xl transition-all ${
-                    isDropHover
-                      ? 'bg-cyan-50/70 ring-2 ring-cyan-400 p-3 -m-3'
-                      : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-black/10">
-                    <button
-                      type="button"
-                      onClick={() => setActiveView(group.key)}
-                      className="inline-flex items-center gap-2 text-sm font-black text-black uppercase tracking-tight hover:text-cyan-700 transition-colors"
-                    >
-                      <i
-                        className={`fa-solid ${
-                          group.isUncategorized ? 'fa-inbox text-black/45' : 'fa-folder-open text-cyan-600'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>{group.label}</span>
-                      <span className="text-[11px] font-mono font-bold text-black/50 bg-black/5 px-2 py-0.5 rounded-md">
-                        {group.tools.length}
-                      </span>
-                    </button>
-                  </div>
-
-                  {group.tools.length > 0 ? (
-                    renderToolGrid(group.tools, false)
-                  ) : (
-                    <div className="rounded-2xl border-2 border-dashed border-black/10 bg-white/50 px-4 py-6 text-center text-xs font-semibold text-black/45">
-                      Pasta vazia — arraste um cartão para cá para classificá-lo em "{group.label}".
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-5 pt-2">
+      <main className="container mx-auto px-4 py-6 sm:py-8 flex-1 max-w-6xl w-full">
+        {/* Barra principal de ações: Editar Organização / Concluir / Nova pasta / Voltar */}
+        <div className="mb-6 sm:mb-8 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {pageView === 'category' && (
               <button
-                onClick={handleAddTool}
-                className="group glass-effect rounded-2xl p-3 sm:p-4 aspect-square w-full flex flex-col items-center justify-center border-dashed border-2 border-black/15 hover:border-black/30 hover:bg-black/5 transition-all duration-200 shadow-sm"
+                type="button"
+                onClick={handleGoHome}
+                className="inline-flex items-center gap-2 bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 backdrop-blur-md active:scale-[0.99] transition-all"
               >
-                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/5 flex items-center justify-center mb-2 group-hover:bg-black/10 transition-colors">
-                  <i className="fa-solid fa-plus text-xl text-black/50"></i>
-                </div>
-                <span className="text-black/50 font-bold text-[10px] sm:text-xs uppercase tracking-wider text-center px-1">
-                  Nova Ferramenta
-                </span>
+                <i className="fa-solid fa-arrow-left text-teal-300" aria-hidden="true"></i>
+                <span>Voltar à página inicial</span>
               </button>
-            </div>
+            )}
+
+            {pageView === 'home' && !isEditMode && (
+              <span className="inline-flex items-center gap-2 bg-[rgba(13,18,28,0.72)] backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/12 text-xs font-black uppercase tracking-wider text-slate-200">
+                <i className="fa-solid fa-folder-tree text-teal-300" aria-hidden="true"></i>
+                <span>
+                  {folders.length}{' '}
+                  {folders.length === 1 ? 'categoria' : 'categorias'} • {totalCount}{' '}
+                  {totalCount === 1 ? 'link' : 'links'}
+                </span>
+              </span>
+            )}
           </div>
-        ) : filteredTools.length > 0 ? (
-          renderToolGrid(filteredTools, true)
-        ) : (
-          <div className="space-y-5">
-            <div className="rounded-2xl border-2 border-dashed border-black/15 bg-white/60 px-6 py-10 text-center">
-              <i className="fa-solid fa-folder-open text-2xl text-black/30 mb-2" aria-hidden="true" />
-              <p className="text-sm font-bold text-black/70">
-                {activeView === UNCATEGORIZED_VIEW
-                  ? 'Nenhum cartão sem categoria.'
-                  : `A pasta "${activeView}" ainda está vazia.`}
-              </p>
-              <p className="text-xs text-black/50 mt-1">
-                {activeView === UNCATEGORIZED_VIEW
-                  ? 'Todas as suas ferramentas já estão organizadas em pastas.'
-                  : 'Volte para "Todas as ferramentas" e arraste cartões para esta pasta, ou adicione uma nova ferramenta abaixo.'}
-              </p>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleOpenCreateFolder}
+              className="inline-flex items-center gap-2 bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 font-black text-xs sm:text-sm uppercase tracking-wider px-4 py-2.5 rounded-xl border border-white/15 backdrop-blur-md active:scale-[0.99] transition-all"
+            >
+              <i className="fa-solid fa-folder-plus text-purple-300" aria-hidden="true"></i>
+              <span>+ Nova pasta</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleEditMode}
+              className={`inline-flex items-center gap-2 font-black text-xs sm:text-sm uppercase tracking-wider px-5 py-2.5 rounded-xl border active:scale-[0.99] transition-all ${
+                isEditMode
+                  ? 'bg-emerald-500/90 hover:bg-emerald-500 text-slate-950 border-emerald-300/60 shadow-[0_0_20px_rgba(16,185,129,0.28)]'
+                  : 'bg-gradient-to-r from-teal-500/90 to-emerald-500/90 hover:from-teal-400 hover:to-emerald-400 text-slate-950 border-teal-300/50 shadow-[0_0_20px_rgba(20,184,166,0.24)]'
+              }`}
+            >
+              <i
+                className={`fa-solid ${isEditMode ? 'fa-check' : 'fa-pen-ruler'}`}
+                aria-hidden="true"
+              ></i>
+              <span>
+                {isEditMode ? 'Concluir organização' : 'Editar organização'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Faixa de aviso clara quando em Modo de Edição */}
+        {isEditMode && (
+          <div
+            role="status"
+            className="mb-6 brutalist-card-sm rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-teal-400/35"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/45 flex items-center justify-center flex-shrink-0 text-teal-300">
+                <i className="fa-solid fa-up-down-left-right text-sm" aria-hidden="true"></i>
+              </div>
+              <div>
+                <p className="text-sm font-black uppercase tracking-tight text-white">
+                  Modo de edição ativo
+                </p>
+                <p className="text-xs font-semibold text-slate-300 leading-relaxed">
+                  Arraste categorias para reordená-las ou arraste links até qualquer pasta (a página rola automaticamente nas extremidades). Tudo é salvo automaticamente.
+                </p>
+              </div>
             </div>
-            {renderToolGrid([], true)}
+            <button
+              type="button"
+              onClick={handleToggleEditMode}
+              className="px-4 py-2 rounded-xl bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider border border-emerald-300/50 flex-shrink-0 transition-colors"
+            >
+              Concluir
+            </button>
+          </div>
+        )}
+
+        {/* ========== PÁGINA INICIAL (PAINEL DE CATEGORIAS) ========== */}
+        {pageView === 'home' && (
+          <div className="space-y-10">
+            {/* Grade responsiva: 3 cols desktop / 2 cols tablet / 1 col celular */}
+            <section aria-label="Categorias">
+              {isEditMode && (
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-black uppercase tracking-wider text-white">
+                    Categorias ({folders.length})
+                  </h2>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    Arraste para reordenar ou solte links sobre uma pasta
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+                {folders.map((folder, index) => (
+                  <CategoryCard
+                    key={folder.name.toLowerCase()}
+                    name={folder.name}
+                    count={folder.count}
+                    isEditMode={isEditMode}
+                    isDragging={
+                      draggedFolderName !== null &&
+                      folderNamesEqual(draggedFolderName, folder.name)
+                    }
+                    isDropTarget={
+                      isEditMode &&
+                      dragOverFolderTarget !== null &&
+                      folderNamesEqual(dragOverFolderTarget, folder.name) &&
+                      !folderNamesEqual(draggedFolderName || '', folder.name)
+                    }
+                    canMovePrev={index > 0}
+                    canMoveNext={index < folders.length - 1}
+                    onOpen={() => handleOpenCategory(folder.name)}
+                    onMovePrev={() => handleMoveFolderByOffset(folder.name, 'prev')}
+                    onMoveNext={() => handleMoveFolderByOffset(folder.name, 'next')}
+                    onRename={() => handleOpenRenameFolder(folder.name)}
+                    onDelete={() => setFolderToDelete(folder.name)}
+                    draggable={isEditMode}
+                    onDragStart={(e) => handleCategoryDragStart(e, folder.name)}
+                    onDragOver={(e) => handleCategoryCardDragOver(e, folder.name)}
+                    onDragLeave={(e) => handleCategoryCardDragLeave(e, folder.name)}
+                    onDrop={(e) => handleCategoryCardDrop(e, folder.name)}
+                    onDragEnd={clearDragState}
+                  />
+                ))}
+
+                {showUncategorizedHomeCard && (
+                  <CategoryCard
+                    name="Sem categoria"
+                    count={uncategorizedCount}
+                    isUncategorized
+                    isEditMode={isEditMode}
+                    isDropTarget={
+                      isEditMode &&
+                      draggedToolId !== null &&
+                      dragOverFolderTarget === UNCATEGORIZED_VIEW
+                    }
+                    onOpen={() => handleOpenCategory(UNCATEGORIZED_VIEW)}
+                    onDragOver={(e) => handleCategoryCardDragOver(e, UNCATEGORIZED_VIEW)}
+                    onDragLeave={(e) => handleCategoryCardDragLeave(e, UNCATEGORIZED_VIEW)}
+                    onDrop={(e) => handleCategoryCardDrop(e, UNCATEGORIZED_VIEW)}
+                  />
+                )}
+
+                <CategoryCard
+                  name="Todas as ferramentas"
+                  count={totalCount}
+                  isSpecialAll
+                  isEditMode={false}
+                  onOpen={() => handleOpenCategory(ALL_TOOLS_VIEW)}
+                />
+              </div>
+            </section>
+
+            {/* Área completa de organização dos links (apenas no Modo de Edição) */}
+            {isEditMode && (
+              <section aria-label="Organizar links entre categorias" className="pt-2">
+                <FolderBar
+                  folders={folders}
+                  totalCount={totalCount}
+                  uncategorizedCount={uncategorizedCount}
+                  activeView={ALL_TOOLS_VIEW}
+                  draggedToolId={draggedToolId}
+                  dragOverTarget={dragOverFolderTarget}
+                  isSticky
+                  onSelectView={(v) => handleOpenCategory(v)}
+                  onNewFolder={handleOpenCreateFolder}
+                  onRenameFolder={handleOpenRenameFolder}
+                  onDeleteFolder={(name) => setFolderToDelete(name)}
+                  onDragOverFolder={setDragOverFolderTarget}
+                  onDropOnFolder={handleDropOnFolder}
+                />
+
+                <div className="space-y-8">
+                  {folderGroups.map((group) => {
+                    const isDropHover =
+                      draggedToolId !== null && dragOverFolderTarget === group.key;
+                    return (
+                      <div
+                        key={group.key}
+                        onDragOver={(e) => handleGroupHeaderDragOver(e, group.key)}
+                        onDragLeave={(e) => handleGroupHeaderDragLeave(e, group.key)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          handleDropOnFolder(group.key, e);
+                        }}
+                        className={`rounded-2xl p-4 sm:p-5 border transition-all backdrop-blur-md ${
+                          isDropHover
+                            ? 'bg-teal-500/15 border-teal-400/70 ring-2 ring-teal-400/40'
+                            : 'bg-[rgba(13,18,28,0.68)] border-white/12 shadow-[0_8px_28px_rgba(0,0,0,0.4)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-white/10">
+                          <div className="inline-flex items-center gap-2 text-sm font-black text-white uppercase tracking-tight">
+                            <i
+                              className={`fa-solid ${
+                                group.isUncategorized
+                                  ? 'fa-inbox text-slate-400'
+                                  : 'fa-folder-open text-teal-300'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span>{group.label}</span>
+                            <span className="text-[11px] font-mono font-bold text-teal-200 bg-teal-500/15 border border-teal-400/35 px-2 py-0.5 rounded-md">
+                              {group.tools.length}
+                            </span>
+                          </div>
+                          {isDropHover && (
+                            <span className="text-[11px] font-black uppercase text-teal-300">
+                              Soltar aqui
+                            </span>
+                          )}
+                        </div>
+
+                        {group.tools.length > 0 ? (
+                          renderToolGrid(group.tools, false)
+                        ) : (
+                          <div className="rounded-xl border border-dashed border-white/20 bg-white/[0.03] px-4 py-6 text-center text-xs font-bold text-slate-400">
+                            Arraste um link para cá para colocá-lo em "{group.label}".
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {/* ========== PÁGINA INTERNA DA CATEGORIA / TODAS AS FERRAMENTAS ========== */}
+        {pageView === 'category' && (
+          <div className="space-y-6">
+            <div className="brutalist-card-sm rounded-2xl px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-teal-500/15 border border-teal-400/35 flex items-center justify-center flex-shrink-0 text-teal-300">
+                  <i
+                    className={`fa-solid ${
+                      activeView === ALL_TOOLS_VIEW
+                        ? 'fa-layer-group'
+                        : activeView === UNCATEGORIZED_VIEW
+                          ? 'fa-inbox'
+                          : 'fa-folder-open'
+                    } text-lg`}
+                    aria-hidden="true"
+                  ></i>
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight truncate">
+                    {currentCategoryTitle}
+                  </h2>
+                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                    {filteredTools.length}{' '}
+                    {filteredTools.length === 1 ? 'link' : 'links'}
+                  </p>
+                </div>
+              </div>
+
+              {activeView !== ALL_TOOLS_VIEW && activeView !== UNCATEGORIZED_VIEW && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenRenameFolder(activeView)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-teal-500/20 hover:border-teal-400/40 hover:text-teal-200 border border-white/15 text-xs font-black uppercase tracking-wider text-slate-200 transition-colors"
+                  >
+                    <i className="fa-solid fa-pen text-[11px]" aria-hidden="true"></i>
+                    <span>Renomear</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFolderToDelete(activeView)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-red-500/20 hover:border-red-400/40 hover:text-red-200 border border-white/15 text-xs font-black uppercase tracking-wider text-slate-200 transition-colors"
+                  >
+                    <i className="fa-solid fa-trash text-[11px]" aria-hidden="true"></i>
+                    <span>Excluir pasta</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {isEditMode && (
+              <FolderBar
+                folders={folders}
+                totalCount={totalCount}
+                uncategorizedCount={uncategorizedCount}
+                activeView={activeView}
+                draggedToolId={draggedToolId}
+                dragOverTarget={dragOverFolderTarget}
+                isSticky
+                onSelectView={(v) => setActiveView(v)}
+                onNewFolder={handleOpenCreateFolder}
+                onRenameFolder={handleOpenRenameFolder}
+                onDeleteFolder={(name) => setFolderToDelete(name)}
+                onDragOverFolder={setDragOverFolderTarget}
+                onDropOnFolder={handleDropOnFolder}
+              />
+            )}
+
+            {activeView === ALL_TOOLS_VIEW && folders.length > 0 ? (
+              <div className="space-y-8">
+                {folderGroups.map((group) => {
+                  const isDropHover =
+                    isEditMode &&
+                    draggedToolId !== null &&
+                    dragOverFolderTarget === group.key;
+                  return (
+                    <section
+                      key={group.key}
+                      aria-label={`Pasta ${group.label}`}
+                      onDragOver={(e) => handleGroupHeaderDragOver(e, group.key)}
+                      onDragLeave={(e) => handleGroupHeaderDragLeave(e, group.key)}
+                      onDrop={(e) => {
+                        if (!isEditMode) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleDropOnFolder(group.key, e);
+                      }}
+                      className={`rounded-2xl transition-all ${
+                        isDropHover
+                          ? 'bg-teal-500/15 ring-2 ring-teal-400/60 p-4 -m-2'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-white/12">
+                        <button
+                          type="button"
+                          onClick={() => setActiveView(group.key)}
+                          className="inline-flex items-center gap-2 text-sm sm:text-base font-black text-white uppercase tracking-tight hover:text-teal-300 transition-colors"
+                        >
+                          <i
+                            className={`fa-solid ${
+                              group.isUncategorized
+                                ? 'fa-inbox text-slate-400'
+                                : 'fa-folder-open text-teal-300'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{group.label}</span>
+                          <span className="text-[11px] font-mono font-bold text-slate-200 bg-white/10 border border-white/15 px-2 py-0.5 rounded-md">
+                            {group.tools.length}
+                          </span>
+                        </button>
+                      </div>
+
+                      {group.tools.length > 0 ? (
+                        renderToolGrid(group.tools, false)
+                      ) : (
+                        <div className="rounded-2xl border border-dashed border-white/20 bg-white/[0.03] px-4 py-6 text-center text-xs font-bold text-slate-400">
+                          Pasta vazia — {isEditMode ? 'arraste um link para cá.' : 'ative "Editar organização" para mover links.'}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+
+                {renderToolGrid([], true)}
+              </div>
+            ) : filteredTools.length > 0 ? (
+              renderToolGrid(filteredTools, true)
+            ) : (
+              <div className="space-y-5">
+                <div className="brutalist-card-sm rounded-2xl px-6 py-10 text-center">
+                  <i className="fa-solid fa-folder-open text-2xl text-slate-500 mb-2" aria-hidden="true" />
+                  <p className="text-sm font-black text-white">
+                    {activeView === UNCATEGORIZED_VIEW
+                      ? 'Nenhum link sem categoria.'
+                      : `A pasta "${activeView}" ainda está vazia.`}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-400 mt-1">
+                    {activeView === UNCATEGORIZED_VIEW
+                      ? 'Todos os seus links já estão organizados em pastas.'
+                      : 'Adicione uma nova ferramenta abaixo ou ative "Editar organização" para mover links existentes.'}
+                  </p>
+                </div>
+                {renderToolGrid([], true)}
+              </div>
+            )}
           </div>
         )}
 
@@ -648,14 +1132,14 @@ const App: React.FC = () => {
         title="Excluir Pasta"
         message={
           folderToDelete
-            ? `Tem certeza que deseja excluir a pasta "${folderToDelete}"? Nenhum cartão será excluído: todos serão movidos para "Sem categoria".`
+            ? `Tem certeza que deseja excluir a pasta "${folderToDelete}"? Nenhum link será excluído: todos serão movidos para "Sem categoria".`
             : ''
         }
       />
 
       <ToastContainer toasts={toasts} />
-      
-      <footer className="fixed bottom-0 left-0 right-0 py-6 glass-effect text-center text-black/40 text-xs font-bold uppercase tracking-widest border-t border-black/5">
+
+      <footer className="mt-12 py-6 bg-black/40 backdrop-blur-md border-t border-white/10 text-center text-slate-400 font-black text-xs uppercase tracking-widest">
         Ferramentas de Gestão © 2025
       </footer>
     </div>

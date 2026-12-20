@@ -59,26 +59,26 @@ const MoveToolModal: React.FC<MoveToolModalProps> = ({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-md"
+        className="absolute inset-0 bg-black/70 backdrop-blur-md"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="move-tool-modal-title"
-        className="relative glass-effect bg-white w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl border border-black/10 fade-in overflow-hidden max-h-[90vh] flex flex-col"
+        className="relative glass-effect bg-[#0d1420]/95 w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl border border-white/15 fade-in overflow-hidden max-h-[90vh] flex flex-col"
       >
-        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-cyan-400 via-purple-600 to-black" />
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-teal-400 via-cyan-400 to-purple-500" />
 
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="min-w-0">
             <h2
               id="move-tool-modal-title"
-              className="text-lg font-black text-black uppercase tracking-tight"
+              className="text-lg font-black text-white uppercase tracking-tight"
             >
               Mover para Pasta
             </h2>
-            <p className="text-xs font-semibold text-black/55 truncate mt-0.5">
+            <p className="text-xs font-semibold text-slate-400 truncate mt-0.5">
               {tool.name}
             </p>
           </div>
@@ -86,7 +86,7 @@ const MoveToolModal: React.FC<MoveToolModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="w-9 h-9 rounded-full bg-black/5 flex items-center justify-center text-black/45 hover:text-black transition-colors flex-shrink-0"
+            className="w-9 h-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors flex-shrink-0"
           >
             <i className="fa-solid fa-xmark text-base" />
           </button>
@@ -101,8 +101,8 @@ const MoveToolModal: React.FC<MoveToolModalProps> = ({
             }}
             className={`w-full px-4 py-3 rounded-xl border text-left text-xs font-bold flex items-center justify-between transition-colors ${
               !currentCategory
-                ? 'bg-black text-white border-black'
-                : 'bg-gray-50 text-black border-black/10 hover:bg-black/5'
+                ? 'bg-teal-500/20 text-teal-100 border-teal-400/50'
+                : 'bg-white/5 text-slate-200 border-white/10 hover:bg-white/10'
             }`}
           >
             <span className="inline-flex items-center gap-2.5">
@@ -110,7 +110,7 @@ const MoveToolModal: React.FC<MoveToolModalProps> = ({
               <span>Sem categoria</span>
             </span>
             {!currentCategory && (
-              <i className="fa-solid fa-check text-cyan-400" aria-hidden="true" />
+              <i className="fa-solid fa-check text-teal-300" aria-hidden="true" />
             )}
           </button>
 
@@ -126,29 +126,29 @@ const MoveToolModal: React.FC<MoveToolModalProps> = ({
                 }}
                 className={`w-full px-4 py-3 rounded-xl border text-left text-xs font-bold flex items-center justify-between transition-colors ${
                   isCurrent
-                    ? 'bg-black text-white border-black'
-                    : 'bg-gray-50 text-black border-black/10 hover:bg-black/5'
+                    ? 'bg-teal-500/20 text-teal-100 border-teal-400/50'
+                    : 'bg-white/5 text-slate-200 border-white/10 hover:bg-white/10'
                 }`}
               >
                 <span className="inline-flex items-center gap-2.5 min-w-0">
                   <i
-                    className={`fa-solid ${isCurrent ? 'fa-folder-open text-cyan-400' : 'fa-folder text-black/50'}`}
+                    className={`fa-solid ${isCurrent ? 'fa-folder-open text-teal-300' : 'fa-folder text-slate-400'}`}
                     aria-hidden="true"
                   />
                   <span className="truncate">{folder}</span>
                 </span>
                 {isCurrent && (
-                  <i className="fa-solid fa-check text-cyan-400" aria-hidden="true" />
+                  <i className="fa-solid fa-check text-teal-300" aria-hidden="true" />
                 )}
               </button>
             );
           })}
         </div>
 
-        <form onSubmit={handleCreateAndMove} className="mt-5 pt-4 border-t border-black/10 space-y-2.5">
+        <form onSubmit={handleCreateAndMove} className="mt-5 pt-4 border-t border-white/10 space-y-2.5">
           <label
             htmlFor="move-new-folder-input"
-            className="text-[11px] font-bold uppercase tracking-wider text-black/60 block"
+            className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block"
           >
             Ou criar nova pasta e mover
           </label>
@@ -163,17 +163,17 @@ const MoveToolModal: React.FC<MoveToolModalProps> = ({
                 if (error) setError(null);
               }}
               placeholder="Nome da nova pasta..."
-              className="flex-1 min-w-0 bg-gray-50 border border-black/15 rounded-xl px-3 py-2.5 text-xs font-bold text-black focus:outline-none focus:border-cyan-400 focus:bg-white"
+              className="flex-1 min-w-0 bg-white/5 border border-white/15 rounded-xl px-3 py-2.5 text-xs font-bold text-white placeholder-slate-500 focus:outline-none focus:border-teal-400 focus:bg-white/10"
             />
             <button
               type="submit"
-              className="px-3.5 py-2.5 rounded-xl bg-black hover:bg-cyan-400 hover:text-black text-white text-xs font-bold uppercase tracking-wider transition-colors flex-shrink-0"
+              className="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider transition-colors flex-shrink-0"
             >
               Mover
             </button>
           </div>
           {error && (
-            <p className="text-[11px] font-semibold text-red-600" role="alert">
+            <p className="text-[11px] font-semibold text-red-300" role="alert">
               {error}
             </p>
           )}

@@ -117,9 +117,7 @@ export const getDerivedFolders = (
     }
   }
 
-  const folders = Array.from(countsByKey.values()).sort((a, b) =>
-    a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
-  );
+  const folders = Array.from(countsByKey.values());
 
   return {
     folders,
@@ -169,12 +167,10 @@ export const getFolderGroups = (
     }
   }
 
-  const sortedFolderGroups = Array.from(groupsByKey.values()).sort((a, b) =>
-    a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' })
-  );
+  const orderedFolderGroups = Array.from(groupsByKey.values());
 
-  if (uncategorizedTools.length > 0 || sortedFolderGroups.length === 0) {
-    sortedFolderGroups.push({
+  if (uncategorizedTools.length > 0 || orderedFolderGroups.length === 0) {
+    orderedFolderGroups.push({
       key: UNCATEGORIZED_VIEW,
       label: 'Sem categoria',
       isUncategorized: true,
@@ -182,7 +178,7 @@ export const getFolderGroups = (
     });
   }
 
-  return sortedFolderGroups;
+  return orderedFolderGroups;
 };
 
 const existingNameOrFallback = (name: string): string => name;
@@ -329,4 +325,79 @@ export const findDuplicateToolIds = (tools: ManagementTool[]): string[] => {
     }
   }
   return Array.from(duplicates);
+};
+
+/**
+ * Reordena a ordem das pastas reagrupando os registros em `tools` segundo a nova ordem
+ * das categorias, mantendo 100% intactos os IDs, propriedades e ordem interna de cada pasta.
+ * Isso preserva a ordem das pastas no localStorage, JSON exportado e Google Drive sem alterar o schema.
+ */
+export const reorderFoldersByName = (
+  tools: ManagementTool[],
+  draggedFolderName: string,
+  targetFolderName: string,
+  sessionEmptyFolders: string[] = []
+): {
+  tools: ManagementTool[];
+  sessionEmptyFolders: string[];
+  changed: boolean;
+} => {
+  const draggedNorm = normalizeCategoryName(draggedFolderName);
+  const targetNorm = normalizeCategoryName(targetFolderName);
+  if (!draggedNorm || !targetNorm || folderNamesEqual(draggedNorm, targetNorm)) {
+    return { tools, sessionEmptyFolders, changed: false };
+  }
+
+  const { folders } = getDerivedFolders(tools, sessionEmptyFolders);
+  const folderNames = folders.map((f) => f.name);
+  const fromIdx = folderNames.findIndex((name) => folderNamesEqual(name, draggedNorm));
+  const toIdx = folderNames.findIndex((name) => folderNamesEqual(name, targetNorm));
+  if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) {
+    return { tools, sessionEmptyFolders, changed: false };
+  }
+
+  const nextOrder = [...folderNames];
+  const [moved] = nextOrder.splice(fromIdx, 1);
+  nextOrder.splice(toIdx, 0, moved);
+
+  const buckets = new Map<string, ManagementTool[]>();
+  const uncategorized: ManagementTool[] = [];
+
+  for (const name of nextOrder) {
+    buckets.set(name.toLowerCase(), []);
+  }
+
+  for (const tool of tools) {
+    const cat = normalizeCategoryName(tool.category);
+    if (!cat) {
+      uncategorized.push(tool);
+    } else {
+      const bucket = buckets.get(cat.toLowerCase());
+      if (bucket) {
+        bucket.push(tool);
+      } else {
+        buckets.set(cat.toLowerCase(), [tool]);
+        nextOrder.push(cat);
+      }
+    }
+  }
+
+  const nextTools: ManagementTool[] = [];
+  for (const name of nextOrder) {
+    const items = buckets.get(name.toLowerCase());
+    if (items && items.length > 0) {
+      nextTools.push(...items);
+    }
+  }
+  nextTools.push(...uncategorized);
+
+  const nextSessionEmpty = nextOrder.filter(
+    (name) => (buckets.get(name.toLowerCase())?.length ?? 0) === 0
+  );
+
+  return {
+    tools: nextTools,
+    sessionEmptyFolders: nextSessionEmpty,
+    changed: true,
+  };
 };

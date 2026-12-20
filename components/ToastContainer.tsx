@@ -14,16 +14,16 @@ const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
           key={toast.id}
           className={`
             fade-in flex items-center space-x-3 px-6 py-4 rounded-2xl glass-effect shadow-2xl border-l-4 min-w-[300px]
-            ${toast.type === 'success' ? 'border-l-cyan-400' : ''}
-            ${toast.type === 'error' ? 'border-l-red-500' : ''}
-            ${toast.type === 'info' ? 'border-l-purple-500' : ''}
+            ${toast.type === 'success' ? 'border-l-teal-400' : ''}
+            ${toast.type === 'error' ? 'border-l-red-400' : ''}
+            ${toast.type === 'info' ? 'border-l-purple-400' : ''}
           `}
         >
           <div className={`
             w-8 h-8 rounded-full flex items-center justify-center
-            ${toast.type === 'success' ? 'bg-cyan-400/20 text-cyan-400' : ''}
-            ${toast.type === 'error' ? 'bg-red-500/20 text-red-500' : ''}
-            ${toast.type === 'info' ? 'bg-purple-500/20 text-purple-500' : ''}
+            ${toast.type === 'success' ? 'bg-teal-400/20 text-teal-300' : ''}
+            ${toast.type === 'error' ? 'bg-red-400/20 text-red-300' : ''}
+            ${toast.type === 'info' ? 'bg-purple-400/20 text-purple-300' : ''}
           `}>
             <i className={`
               ${toast.type === 'success' ? 'fa-solid fa-check' : ''}

@@ -10,6 +10,7 @@ import {
   getFolderGroups,
   moveToolToFolder,
   renameFolderInTools,
+  reorderFoldersByName,
   reorderToolsById,
   UNCATEGORIZED_VIEW,
   validateFolderName,
@@ -128,7 +129,7 @@ describe('Organização por Pastas e Drag & Drop por ID', () => {
     assert.equal(filterToolsByView(deleted.tools, UNCATEGORIZED_VIEW).length, 3);
   });
 
-  it('8. deriva pastas corretamente e inclui pastas vazias apenas enquanto na sessão', () => {
+  it('8. deriva pastas em ordem de primeira aparição e inclui pastas vazias na sessão', () => {
     const tools = moveToolToFolder(BASE_TOOLS, 't1', 'Projetos').tools;
     const derived = getDerivedFolders(tools, ['Logística', 'projetos']);
     assert.equal(derived.totalCount, 3);
@@ -136,14 +137,45 @@ describe('Organização por Pastas e Drag & Drop por ID', () => {
     assert.deepEqual(
       derived.folders.map((f) => ({ name: f.name, count: f.count, empty: f.isEmptySessionOnly })),
       [
-        { name: 'Logística', count: 0, empty: true },
         { name: 'Projetos', count: 1, empty: false },
+        { name: 'Logística', count: 0, empty: true },
       ]
     );
 
     const groups = getFolderGroups(tools, ['Logística']);
-    assert.deepEqual(groups.map((g) => g.label), ['Logística', 'Projetos', 'Sem categoria']);
+    assert.deepEqual(groups.map((g) => g.label), ['Projetos', 'Logística', 'Sem categoria']);
     assert.deepEqual(filterToolsByView(tools, ALL_TOOLS_VIEW).length, 3);
+  });
+
+  it('8b. reordena categorias preservando IDs, propriedades e ordem interna dos links', () => {
+    const categorized: ManagementTool[] = [
+      { id: 'a1', name: 'A1', url: 'https://a1.com', icon: 'fa-solid fa-link', color: '#000', category: 'Administração' },
+      { id: 'f1', name: 'F1', url: 'https://f1.com', icon: 'fa-solid fa-link', color: '#111', category: 'Financeiro' },
+      { id: 'a2', name: 'A2', url: 'https://a2.com', icon: 'fa-solid fa-link', color: '#222', category: 'Administração' },
+      { id: 'p1', name: 'P1', url: 'https://p1.com', icon: 'fa-solid fa-link', color: '#333', category: 'Projetos' },
+      { id: 'u1', name: 'U1', url: 'https://u1.com', icon: 'fa-solid fa-link', color: '#444' },
+    ];
+
+    const reordered = reorderFoldersByName(categorized, 'Projetos', 'Administração');
+    assert.equal(reordered.changed, true);
+    assert.equal(findDuplicateToolIds(reordered.tools).length, 0);
+    assert.equal(reordered.tools.length, 5);
+
+    const derived = getDerivedFolders(reordered.tools);
+    assert.deepEqual(
+      derived.folders.map((f) => f.name),
+      ['Projetos', 'Administração', 'Financeiro']
+    );
+    // Ordem interna preservada dentro de Administração (a1 antes de a2)
+    assert.deepEqual(
+      filterToolsByView(reordered.tools, 'Administração').map((t) => t.id),
+      ['a1', 'a2']
+    );
+    // Sem categoria permanece intacto no final
+    assert.deepEqual(
+      filterToolsByView(reordered.tools, UNCATEGORIZED_VIEW).map((t) => t.id),
+      ['u1']
+    );
   });
 
   it('9. preserva category na exportação/importação JSON e aceita backup legado sem category (Testes 7, 8 e 9)', async () => {
